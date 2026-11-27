@@ -29,11 +29,13 @@ Para jogar pela internet, publique no Render (Web Service, build `npm install &&
 ## Tarefas da Etapa 1 (avião)
 | Equipe | Tarefa |
 |---|---|
-| SENSORES | 1º apertar E no painel dos sensores e **digitar o valor do sensor que está mentindo** (o telão mostra os dois) · 2º no RÁDIO, **digitar MAYDAY MAYDAY MAYDAY** |
+| SENSORES | No painel dos sensores, **digitar o valor do sensor que está mentindo** (o telão mostra os dois) · no RÁDIO, **digitar MAYDAY MAYDAY MAYDAY** |
 | COMPENSADOR | Segurar E no MANCHE. A força acaba (~8 s) e a equipe precisa **revezar** |
 | MANETES | Apertar E e acertar uma **sequência de 8 setas** (errou, volta do começo) |
 | CHAVES DE CORTE | Uma **dupla fixa** (o jogo escolhe 2 pessoas). As 2 chaves ficam lado a lado no PAINEL DAS CHAVES. O código de cada um aparece **só na tela do parceiro**, então eles falam o código um para o outro, destravam e **seguram E juntos** por 3 s. Só avança com os dois dentro do círculo |
-| RODA MANUAL | Depois do corte, todos **alternam Q e E** bem rápido até o nariz voltar ao verde |
+| RODA MANUAL | **Alternar Q e E** bem rápido. Com o MCAS ainda ligado a roda ajuda pouco; depois do corte, todos vão para ela e **alternam Q e E** bem rápido até o nariz voltar ao verde |
+
+**Nenhuma tarefa trava outra:** as equipes trabalham ao mesmo tempo, na ordem que quiserem. Para vencer, as 4 precisam estar feitas (diagnóstico, chaves, manetes e rádio) e o nariz no verde.
 
 O avião sempre perde altura e a tela mostra "mar em ~XX s". Uma turma organizada vence em 1 a 1,5 minuto. Se demorar mais que isso, o avião cai no mar e o jogo leva para a Etapa 2.
 
@@ -41,9 +43,10 @@ O avião sempre perde altura e a tela mostra "mar em ~XX s". Uma turma organizad
 1. **A porta abre:** uma cena mostra o avião boiando, a porta abrindo e o escorregador.
 2. **Nado:** todos nadam em primeira pessoa até o **submarino**, marcado por uma luz verde a uns 48 m. As barbatanas do megalodon e da orca circulam e empurram quem passar perto. O submarino fecha quando todos entram ou depois de 75 s.
 3. **Dentro do submarino (2 andares, ligados por uma escada):**
+   - **Sem ordem:** cada um faz os consertos e a defesa na ordem que quiser.
    - **Andar de baixo:** MOTOR, BOMBA D'ÁGUA, BATERIA, LEME e CASCO. **Andar de cima:** SONAR, OXIGÊNIO, ELÉTRICA e as 2 TORRETAS. A seta mostra quando é preciso subir ou descer a escada.
    - **Consertos (a maioria):** cada um recebe uma missão numa estação. Aperte **E** e **digite o código** ou **acerte a sequência de setas**. Ao terminar, você recebe uma missão nova.
-   - **Defensores (2 jogadores):** aperte **E** na TORRETA 1 ou 2. O mouse mira e o clique (ou Espaço) atira. São **3 mísseis**, e para recarregar aperte **E** e digite **recarregar**. **Q** sai da torreta.
+   - **Defensores (2 jogadores):** aperte **E** na TORRETA 1 ou 2. As torretas ficam em cúpulas no topo do casco e **giram 360°**: as duas enxergam o megalodon e a orca, e setas na borda da tela mostram onde cada bicho está. O mouse mira e o clique (ou Espaço) atira. São **3 mísseis**, e para recarregar aperte **E** e digite **recarregar**. **Q** sai da torreta.
    - O **megalodon** e a **orca** têm **100 de vida**, e cada míssil acerta **10**. Cada acerto também atrasa o próximo ataque.
    - **Golpes fortes:** cada golpe derruba todo mundo por um instante, apaga as luzes, interrompe quem está consertando e **desfaz 3 consertos**.
    - **4 golpes de cada** (megalodon **e** orca) e o submarino afunda. Matar um dos bichos antes do 4º golpe dele salva o casco. Se o conserto terminar antes, aparece a mensagem laranja **VOCÊS SOBREVIVERAM!**.

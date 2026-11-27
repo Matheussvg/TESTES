@@ -94,7 +94,7 @@ export function createPlay2(ctx) {
   }
 
   // ---------- torreta ----------
-  function enterTurret(i) { send({ type: 'turret', on: true, idx: i }); turret = i; tyaw = TURRETS[i].side < 0 ? Math.PI / 2 : -Math.PI / 2; tpitch = 0; P.op = 'tur'; }
+  function enterTurret(i) { send({ type: 'turret', on: true, idx: i }); turret = i; tyaw = TURRETS[i].side < 0 ? Math.PI / 2 : -Math.PI / 2; tpitch = -0.15; P.op = 'tur'; }
   function leaveTurret() { if (turret >= 0) send({ type: 'turret', on: false, idx: turret }); turret = -1; reload = null; P.op = null; renderMini(); }
   function fire() {
     if (turret < 0 || reload) return;
@@ -112,6 +112,26 @@ export function createPlay2(ctx) {
     }
     send({ type: 'fire', target: best, dir: [d.x, d.y, d.z] });
     audio.crank(); shake = 0.25;
+  }
+
+  // setas na borda da tela apontando para os bichos que estão fora da mira
+  const _m = new THREE.Vector3();
+  function marks(W, H) {
+    const box = $('turMarks'); if (!box) return;
+    let html = '';
+    for (const k of Object.keys(CREATURES)) {
+      const c = V.cre && V.cre[k], cp = under.creaturePositions[k]; if (!c || c.dead || !cp) continue;
+      _m.set(cp.x, cp.y, cp.z).project(cam);
+      const behind = _m.z > 1;
+      let x = _m.x, y = _m.y; if (behind) { x = -x; y = -y; }
+      const on = !behind && Math.abs(x) < 0.92 && Math.abs(y) < 0.9;
+      const col = k === 'mega' ? '#FF8A2B' : '#38C6FF', near = c.next < 3;
+      if (on) { html += `<div class="tm on" style="left:${(x + 1) / 2 * W}px;top:${(1 - y) / 2 * H}px;border-color:${col}"><span style="color:${col}">${CREATURES[k].nome}${near ? ' !' : ''}</span></div>`; continue; }
+      const m = Math.max(Math.abs(x), Math.abs(y)) || 1; x = x / m * 0.88; y = Math.max(-0.4, y / m * 0.82);
+      const ang = Math.atan2(-y, x);
+      html += `<div class="tm off" style="left:${(x + 1) / 2 * W}px;top:${(1 - y) / 2 * H}px;color:${col}"><i style="transform:rotate(${ang}rad)">➤</i><span>${CREATURES[k].nome}${near ? ' ATACANDO!' : ''}</span></div>`;
+    }
+    box.innerHTML = html;
   }
 
   // ---------- entradas ----------
@@ -135,7 +155,7 @@ export function createPlay2(ctx) {
     return false;
   }
   function mousemove(dx, dy) {
-    if (turret >= 0) { tyaw -= dx * 0.0018; tpitch = clamp(tpitch - dy * 0.0018, -0.7, 0.6); const base = TURRETS[turret].side < 0 ? Math.PI / 2 : -Math.PI / 2; tyaw = clamp(tyaw, base - 1.5, base + 1.5); return true; }
+    if (turret >= 0) { tyaw -= dx * 0.0018; tpitch = clamp(tpitch - dy * 0.0018, -1.1, 0.6); return true; }   // giro livre de 360°
     return false;
   }
   function mousedown(btn, locked) { if (turret >= 0 && btn === 0 && locked) { fire(); return true; } return false; }
@@ -210,7 +230,7 @@ export function createPlay2(ctx) {
         th.classList.remove('hidden');
         const tu = V.turrets[turret];
         const ammo = Array.from({ length: 3 }, (_, i) => `<span class="${i < tu.ammo ? 'on' : ''}"></span>`).join('');
-        setH($('turretInfo'), `<b>${TURRETS[turret].nome}</b><div class="ammo">${ammo}</div>${tu.ammo ? '<div class="hint">clique ou <kbd>Espaço</kbd> atira · mire nos bichos</div>' : '<div class="warn">SEM MÍSSEIS! Aperte <kbd>E</kbd> e digite <b>recarregar</b></div>'}<div class="hint"><kbd>E</kbd> recarregar · <kbd>Q</kbd> sair da torreta</div>`);
+        setH($('turretInfo'), `<b>${TURRETS[turret].nome}</b><div class="ammo">${ammo}</div>${tu.ammo ? '<div class="hint">arraste/mova o mouse para girar 360° · clique ou <kbd>Espaço</kbd> atira</div>' : '<div class="warn">SEM MÍSSEIS! Aperte <kbd>E</kbd> e digite <b>recarregar</b></div>'}<div class="hint"><kbd>E</kbd> recarregar · <kbd>Q</kbd> sair da torreta</div>`);
         return;
       }
       if (mini) { ctx.task(null); return; }
@@ -338,10 +358,12 @@ export function createPlay2(ctx) {
     }
     if (turret >= 0) {
       const port = under.ports[turret];
-      cam.position.set(port.x, port.y + 0.4, port.z + Math.sign(port.z) * 0.9);
+      cam.position.set(port.x, port.y + 0.9 + under.sub.position.y, port.z);
       eL.set(tpitch, tyaw - Math.PI / 2, 0); cam.quaternion.setFromEuler(eL);
       if (shake > 0) cam.position.y += (Math.random() - 0.5) * shake * 0.2;
       cam.fov = 70; cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      marks(W, H);
       renderer.toneMappingExposure = 1.0; renderer.render(under.scene, cam);
       return;
     }

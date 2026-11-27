@@ -16,7 +16,7 @@ const WEIGHTS = { sensores: 3, compensador: 7, manete: 3, corte: 2, roda: 7 };
 
 export const TUNING = {
   startAlt: 4700,
-  mcasFirst: 6, mcasOn: 9, mcasOff: 5, mcasRate: 0.27, mcasGrow: 0.3,
+  mcasFirst: 6, mcasOn: 9, mcasOff: 5, mcasRate: 0.27, mcasGrow: 0.4,
   holdBase: 0.25, holdPer: 0.07, holdMax: 0.5, holdCap: 4.3,
   maneteTime: 6, cutTime: 3, radioTime: 5,
   crank: 0.004, crankCap: 5.8, winHold: 3, staminaDrain: 12, staminaGain: 8,
@@ -159,11 +159,11 @@ export class Room {
     if (a.type === 'manete' && zone === 'manete' && this.can(p, 'manete') && !s.maneteDone) {
       s.maneteDone = true; this.event(`${p.name} reduziu a potência! A roda manual vai ficar leve.`, 'bom'); return;
     }
-    if (a.type === 'radio' && zone === 'radio' && this.can(p, 'sensores') && s.diagnosed && !s.radioDone) {
+    if (a.type === 'radio' && zone === 'radio' && this.can(p, 'sensores') && !s.radioDone) {
       if (String(a.text || '').toUpperCase().replace(/[^A-Z]/g, '') === 'MAYDAYMAYDAYMAYDAY') { s.radioDone = true; this.event('MAYDAY enviado! A torre de controle foi avisada.', 'bom'); }
       return;
     }
-    if (a.type === 'unlock' && zone === 'chaves' && s.diagnosed) {
+    if (a.type === 'unlock' && zone === 'chaves' && !s.cutout) {
       const solo = s.cutPair[0] === s.cutPair[1];
       let i = s.cutPair.indexOf(p.id);
       if (i < 0) return;
@@ -177,17 +177,16 @@ export class Room {
       if (Math.abs(v - s.aoaL) <= 2.5) {
         s.diagnosed = true; s.shaker = false;
         this.event(`${p.name} acertou: o sensor ESQUERDO está com defeito!`, 'bom');
-        this.event('As CHAVES DE CORTE foram liberadas!', 'bom');
       } else {
         s.diagWrong++; s.penalty = 1; s.diagLock = 3;
         this.event(`Diagnóstico errado (${p.name})! O MCAS vai empurrar mais forte.`, 'ruim');
       }
       return;
     }
-    if (a.type === 'press' && zone === 'roda' && s.cutout && this.can(p, 'roda')) {
+    if (a.type === 'press' && zone === 'roda' && this.can(p, 'roda')) {
       if (s.ft - p.lastPress < 0.07 || a.key === p.lastKey) return;   // precisa alternar Q e E
       p.lastPress = s.ft; p.lastKey = a.key;
-      if (s.trim < TUNING.crankCap) s.trim = Math.min(TUNING.crankCap, s.trim + TUNING.crank * s.wheelEff);
+      if (s.trim < TUNING.crankCap) s.trim = Math.min(TUNING.crankCap, s.trim + TUNING.crank * s.wheelEff * (s.cutout ? 1 : 0.15));   // com o MCAS ligado a roda ajuda pouco
       s.wheelAngle += 0.4; s.cranks++;
     }
   }
@@ -277,12 +276,12 @@ export class Room {
 
     s.throttle += ((s.maneteDone ? 62 : 94) - s.throttle) * Math.min(1, dt * 2);
 
-    // CHAVES DE CORTE: as duas precisam ser seguradas AO MESMO TEMPO (liberadas após o diagnóstico)
+    // CHAVES DE CORTE: as duas precisam ser seguradas AO MESMO TEMPO (sem ordem: podem ser feitas a qualquer momento)
     // a dupla precisa estar JUNTA no painel e segurando ao mesmo tempo
     const pp = s.cutPair.map(id => this.players.get(id));
     s.pairIn = pp.map(p => !!p && zoneAt(p.pos) === 'chaves');
     s.bothHeld = pp.every(p => p && p.holding && zoneAt(p.pos) === 'chaves');
-    if (s.diagnosed && !s.cutout && s.unlocked[0] && s.unlocked[1]) {
+    if (!s.cutout && s.unlocked[0] && s.unlocked[1]) {
       const p0 = s.cutProg[0];
       if (s.bothHeld) { s.cutProg[0] += dt; s.cutProg[1] = s.cutProg[0]; }
       else { s.cutProg[0] = Math.max(0, s.cutProg[0] - dt * 1.5); s.cutProg[1] = s.cutProg[0]; }
@@ -309,7 +308,7 @@ export class Room {
     s.alt = Math.min(9000, s.alt + s.vs / 60 * dt);
     s.minAlt = Math.min(s.minAlt, s.alt);
 
-    const ok = s.cutout && s.maneteDone && s.radioDone && s.trim >= TUNING.greenMin;
+    const ok = s.diagnosed && s.cutout && s.maneteDone && s.radioDone && s.trim >= TUNING.greenMin;
     s.greenTime = ok ? s.greenTime + dt : 0;
     if (s.greenTime >= TUNING.winHold) { s.phase = 'vitoria'; s.endT = 0; s.result = 'vitoria'; this.event('MISSÃO CUMPRIDA! O avião está estável.', 'bom'); return; }
     if (s.alt <= 0) { s.alt = 0; s.phase = 'queda'; s.endT = 0; s.result = 'queda'; s.reason = this.crashReason(); this.event('O avião caiu no mar!', 'ruim'); }
@@ -317,7 +316,7 @@ export class Room {
 
   crashReason() {
     const s = this.s;
-    if (!s.diagnosed) return { titulo: 'Ninguém descobriu qual sensor estava com defeito.', caso: 'Sem diagnóstico, as chaves de corte nunca foram liberadas. O perigo existia, mas não foi identificado.' };
+    if (!s.diagnosed) return { titulo: 'Ninguém descobriu qual sensor estava com defeito.', caso: 'Sem diagnóstico, ninguém sabia qual era a causa. O perigo existia, mas não foi identificado.' };
     if (!s.cutout) return { titulo: 'O MCAS nunca foi desligado.', caso: 'Foi o que aconteceu no Lion Air 610: as chaves de corte não foram usadas e o MCAS continuou empurrando o nariz para baixo.' };
     if (!s.maneteDone) return { titulo: 'A potência continuou alta demais.', caso: 'Como no Ethiopian 302: com o avião rápido demais, a roda manual ficou pesada e quase impossível de girar.' };
     if (!s.radioDone) return { titulo: 'Ninguém avisou a torre de controle pelo rádio.', caso: 'Em uma emergência, comunicar o problema faz parte do tratamento do risco: sem o MAYDAY, ninguém em terra pode ajudar.' };

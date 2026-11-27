@@ -259,6 +259,10 @@ body.s2 #altBox, body.s2 #pip, body.s2 #dots{display:none!important}
 #turretHud .tcross{position:fixed;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border:3px solid #FF4D4D;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.3)}
 #turretHud .tcross:before,#turretHud .tcross:after{content:'';position:absolute;background:#FF4D4D;left:50%;top:-14px;width:3px;height:92px;margin-left:-1.5px}
 #turretHud .tcross:after{top:50%;left:-14px;height:3px;width:92px;margin:-1.5px 0 0}
+#turMarks .tm{position:fixed;transform:translate(-50%,-50%);pointer-events:none;font-weight:900;font-size:13px;text-shadow:0 1px 3px #000;white-space:nowrap;text-align:center}
+#turMarks .tm.on{width:46px;height:46px;border:2px dashed;border-radius:50%}
+#turMarks .tm.on span{position:absolute;top:50px;left:50%;transform:translateX(-50%)}
+#turMarks .tm.off i{display:block;font-style:normal;font-size:30px;line-height:1}
 #turretInfo{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:14px 24px;text-align:center;min-width:380px}
 #turretInfo b{font-size:20px;font-weight:900}
 .ammo{display:flex;justify-content:center;gap:10px;margin:8px 0}
@@ -372,7 +376,7 @@ body.adm #pip{display:none!important}
   <div id="lockMsg" class="hidden"><div><b>Clique na tela para jogar</b><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andar · mouse olhar · <kbd>E</kbd> usar · <kbd>V</kbd> visão de fora</span></div></div>
   <div id="s2Box" class="glass hidden"></div>
   <div id="mini" class="glass hidden"></div>
-  <div id="turretHud" class="hidden"><div class="tcross"></div><div id="turretInfo" class="glass"></div></div>
+  <div id="turretHud" class="hidden"><div id="turMarks"></div><div class="tcross"></div><div id="turretInfo" class="glass"></div></div>
   <button id="muteBtn" title="Som">🔊</button>
 </div>
 <div id="adminUI" class="hidden">

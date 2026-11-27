@@ -105,11 +105,13 @@ export function makeSub() {
   const prop = new THREE.Group(); prop.position.set(-13.9, 0, 0); g.add(prop);
   for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new RoundedBoxGeometry(0.15, 1.6, 0.5, 2, 0.06), metal); b.rotation.x = (i / 4) * Math.PI * 2; b.position.y = 0; b.translateY(0.8); prop.add(b); }
   for (const r of [0, Math.PI / 2]) { const fin = new THREE.Mesh(new RoundedBoxGeometry(1.8, 0.15, 5, 2, 0.06), navyM); fin.position.x = -12; fin.rotation.x = r; g.add(fin); }
+  // torretas em cúpulas NO TOPO do casco (proa e popa): giram 360° e enxergam os dois lados
   const turrets = [];
-  for (const sd of [-1, 1]) {
-    const pod = new THREE.Mesh(new THREE.SphereGeometry(0.7, 20, 14), navyM); pod.position.set(11.5, 0.6, sd * 2.3); g.add(pod);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 1.6, 12), metal); barrel.rotation.x = Math.PI / 2; barrel.position.set(11.5, 0.6, sd * 3.2); g.add(barrel);
-    turrets.push(new THREE.Vector3(11.5, 0.6, sd * 3.0));
+  for (const tx of [9, -7]) {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 0.5, 20), navyM); base.position.set(tx, 2.6, 0); g.add(base);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.85, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), navyM); dome.position.set(tx, 2.85, 0); g.add(dome);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 1.6, 12), metal); barrel.rotation.z = Math.PI / 2; barrel.position.set(tx + 1.1, 3.2, 0); dome.userData.barrel = barrel; g.add(barrel);
+    turrets.push(new THREE.Vector3(tx, 3.3, 0));
   }
   g.userData = { prop, turrets };
   return g;

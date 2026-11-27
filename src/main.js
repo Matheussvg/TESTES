@@ -183,7 +183,7 @@ function use(down, key = 'e') {
   const z = zoneAt(P);
   if (!z) return;
   if (!canUse(ZONES[z].team)) { audio.bad(); return; }
-  if (z === 'roda') { if (V.cutout) { send({ type: 'press', key }); audio.crank(); flash = 0.15; } else audio.bad(); return; }
+  if (z === 'roda') { send({ type: 'press', key }); audio.crank(); flash = 0.15; return; }
   if (key !== 'e') return;
   if (z === 'diagL' || z === 'diagR') {
     if (V.diagnosed || V.diagLock > 0) { audio.bad(); return; }
@@ -191,7 +191,7 @@ function use(down, key = 'e') {
       submit: txt => { send({ type: 'diagnose', value: parseFloat(txt.replace(',', '.')) }); return true; } });
   }
   if (z === 'radio') {
-    if (!V.diagnosed || V.radioDone) { audio.bad(); return; }
+    if (V.radioDone) { audio.bad(); return; }
     return openMini1({ titulo: 'RÁDIO · TORRE DE CONTROLE', ask: 'Digite a mensagem de emergência:', show: 'MAYDAY MAYDAY MAYDAY', tipo: 'texto',
       submit: txt => { if (txt.toUpperCase().replace(/[^A-Z]/g, '') !== 'MAYDAYMAYDAYMAYDAY') return false; send({ type: 'radio', text: txt }); return true; } });
   }
@@ -203,7 +203,7 @@ function use(down, key = 'e') {
   }
   if (z === 'chaves') {
     const pr = pairInfo();
-    if (!pr || !V.diagnosed) { audio.bad(); return; }
+    if (!pr || V.cutout) { audio.bad(); return; }
     if (!V.unlocked[pr.i]) return openMini1({ titulo: `CHAVE ${pr.i + 1} · DESTRAVAR`, numeric: true, tipo: 'texto',
       ask: pr.solo ? `Treino: digite o código <b>${V.cutCodes[pr.i]}</b>` : `Digite o código da sua chave.<br><b>${pr.mate}</b> está vendo o seu código: peça para ele(a) ler em voz alta!`,
       submit: txt => { send({ type: 'unlock', code: txt.trim() }); return true; } });
@@ -309,21 +309,22 @@ function placeFP(W, H) {
 // ================= HUD =================
 // passo atual da turma (um objetivo de cada vez, bem claro)
 function stepInfo() {
+  // checklist SEM ORDEM: as equipes fazem em paralelo, na ordem que quiserem
   const S = V;
-  if (!S.diagnosed) return [0, 'SENSORES: descubram qual sensor está errado', 'sensores'];
-  if (!S.cutout) { const nm = (S.cutPair || []).map(id => { const p = snap && snap.players.find(q => q.id === id); return p ? p.name : '?'; }); const dupla = nm[0] === nm[1] ? nm[0] : nm.join(' + '); return [1, `CHAVES: a dupla ${dupla} desliga o MCAS juntos`, 'corte']; }
-  if (!S.maneteDone) return [2, 'MANETES: acertem a sequência para reduzir a potência', 'manete'];
-  if (!S.radioDone) return [3, 'SENSORES: mandem o MAYDAY pelo RÁDIO', 'sensores'];
-  return [4, 'TODOS NA RODA MANUAL: alternem Q e E sem parar!', 'roda'];
+  const items = [[S.diagnosed, 'SENSORES'], [S.cutout, 'CHAVES'], [S.maneteDone, 'MANETES'], [S.radioDone, 'RÁDIO']];
+  const left = items.filter(x => !x[0]).map(x => x[1]);
+  if (!left.length) return [items, 'TODOS NA RODA MANUAL: alternem Q e E sem parar!', 'roda'];
+  return [items, `Faltam: ${left.join(' · ')}  (qualquer ordem)`, null];
 }
 function taskCard(p) {
   const teams = myTeams();
   const pr = pairInfo();
   const z = zoneAt(P);
   // estação mais urgente da minha equipe
-  const order = [['sensores', !V.diagnosed, 'diagL'], ['sensores', V.diagnosed && !V.radioDone, 'radio'], ['corte', !V.cutout && !!pr, 'chaves'], ['compensador', !V.cutout, 'manche'], ['manete', !V.maneteDone, 'manete'], ['roda', V.cutout, 'roda']];
-  let target = null;
-  for (const [tm, need, zz] of order) if (teams.includes(tm) && need) { target = [tm, zz]; break; }
+  // sem ordem fixa: aponta para a tarefa pendente MAIS PERTO da minha equipe
+  const order = [['sensores', !V.diagnosed, 'diagL'], ['sensores', !V.radioDone, 'radio'], ['corte', !V.cutout && !!pr, 'chaves'], ['compensador', !V.cutout, 'manche'], ['manete', !V.maneteDone, 'manete'], ['roda', true, 'roda']];
+  let target = null, bd = 1e9;
+  for (const [tm, need, zz] of order) if (teams.includes(tm) && need) { const d = Math.hypot(ZONES[zz].x - P.x, ZONES[zz].z - P.z); if (d < bd) { bd = d; target = [tm, zz]; } }
   const team = target ? target[0] : (z ? ZONES[z].team : teams[0]);
   const color = STATIONS[team].cor;
   const tag = teams.length >= 5 ? 'TREINO · TODAS AS EQUIPES' : `SUA EQUIPE · ${STATIONS[teams[0]].nome}`;
@@ -339,7 +340,6 @@ function taskCard(p) {
       return { ...o, key: 'E', title: 'Fazer o diagnóstico', sub: 'Digite o valor do sensor que está mentindo' };
     }
     if (z === 'radio') {
-      if (!V.diagnosed) return { ...o, icon: '🔒', dim: true, title: 'Rádio travado', sub: 'Primeiro descubram o sensor com defeito' };
       if (V.radioDone) return { ...o, title: 'MAYDAY enviado ✓', sub: 'A torre foi avisada' };
       return { ...o, key: 'E', title: 'Chamar a torre de controle', sub: 'Digite a mensagem MAYDAY' };
     }
@@ -356,7 +356,6 @@ function taskCard(p) {
     if (z === 'chaves') {
       if (V.cutout) return { ...o, title: 'MCAS desligado ✓', sub: 'Todos para a RODA MANUAL!' };
       if (!pr) return { ...o, icon: '✕', dim: true, title: 'Tarefa de outra dupla', sub: 'Siga para a sua estação' };
-      if (!V.diagnosed) return { ...o, icon: '🔒', dim: true, title: 'Chaves travadas', sub: 'Esperem os SENSORES acertarem o diagnóstico', extra: mateLine };
       if (!V.unlocked[pr.i]) return { ...o, key: 'E', title: `Destravar a CHAVE ${pr.i + 1}`, sub: pr.solo ? `Treino: o código é <span class="code">${V.cutCodes[pr.i]}</span>` : `${escapeHtml(pr.mate)} vai ler o seu código. Diga a ele(a) o código dele(a): <span class="code">${pr.mateCode}</span>`, extra: mateLine };
       if (!V.unlocked[pr.j]) return { ...o, icon: '…', title: `CHAVE ${pr.i + 1} destravada ✓`, sub: `Diga para ${escapeHtml(pr.mate)} o código dele(a): <span class="code">${pr.mateCode}</span>`, extra: mateLine };
       const mateHold = pr.solo || (pr.mateP && pr.mateP.holding && pr.mateIn);
@@ -364,8 +363,7 @@ function taskCard(p) {
         sub: pr.solo ? 'Treino: segure por 3 segundos' : (mateHold ? `${escapeHtml(pr.mate)} está segurando ✓` : `${escapeHtml(pr.mate)} ainda não está segurando`), bar: (V.cutProg[0] || 0) / TUNING.cutTime, extra: mateLine };
     }
     if (z === 'roda') {
-      if (!V.cutout) return { ...o, icon: '🔒', dim: true, title: 'Roda presa', sub: 'Só gira depois que a dupla das CHAVES desligar o MCAS' };
-      return { ...o, key: 'Q E', hold: true, title: 'Alterne Q e E bem rápido!', sub: V.maneteDone ? 'A roda está leve: girem!' : 'PESADA: falta reduzir a potência (MANETES)', bar: clamp((V.trim - 2) / (TUNING.greenMin - 2), 0, 1) };
+      return { ...o, key: 'Q E', hold: true, title: 'Alterne Q e E bem rápido!', sub: !V.cutout ? 'MCAS ainda ligado: a roda ajuda pouco até a dupla desligar' : V.maneteDone ? 'A roda está leve: girem!' : 'PESADA: falta reduzir a potência (MANETES)', bar: clamp((V.trim - 2) / (TUNING.greenMin - 2), 0, 1) };
     }
   }
   // ---- fora: para onde ir ----
@@ -373,7 +371,7 @@ function taskCard(p) {
   const Z = ZONES[target[1]];
   const dx = Z.x - P.x, dz = Z.z - P.z, d = Math.hypot(dx, dz);
   let sub = STATIONS[target[0]].acao;
-  if (target[0] === 'corte') sub = !V.diagnosed ? `Vá ao painel e espere com a sua dupla. As chaves destravam depois do diagnóstico.` : `Encontre ${escapeHtml(pr.mate)} no painel: cada um digita o código que o outro lê.`;
+  if (target[0] === 'corte') sub = `Encontre ${escapeHtml(pr.mate)} no painel: cada um digita o código que o outro lê.`;
   return { color, tag, arrow: -(Math.atan2(-dz, dx) - P.yaw), title: `${Z.nome} · ${d.toFixed(0)} m`, sub, extra: target[0] === 'corte' ? mateLine : '' };
 }
 function updateHUD(dt) {
@@ -390,8 +388,9 @@ function updateHUD(dt) {
 
   // objetivo
   const won = V.phase === 'vitoria';
-  const [idx, txt, team] = stepInfo();
-  setH($('dots'), [0, 1, 2, 3, 4].map(i => `<span class="${won || i < idx ? 'done' : i === idx ? 'now' : ''}"></span>`).join(''));
+  const [items, txt, team] = stepInfo();
+  const allDone = items.every(x => x[0]);
+  setH($('dots'), [...items.map(x => x[0]), won].map((d, i) => `<span class="${won || d ? 'done' : i === 4 && allDone ? 'now' : ''}"></span>`).join(''));
   let sub = '', subC = '#A9B5D1';
   if (V.phase === 'voo') {
     if (V.alt < 1500) { sub = '⚠ ALTITUDE MUITO BAIXA!'; subC = '#FF4D4D'; }
