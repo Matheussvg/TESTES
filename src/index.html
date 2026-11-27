@@ -267,6 +267,82 @@ body.s2 #altBox, body.s2 #pip, body.s2 #dots{display:none!important}
 .warn{font-size:17px;font-weight:800;color:#FF4D4D;margin:4px 0}
 @keyframes shakeX{0%,100%{transform:translate(-50%,-50%)}25%{transform:translate(calc(-50% - 10px),-50%)}75%{transform:translate(calc(-50% + 10px),-50%)}}
 
+
+/* =================== HUD v3 (limpo) =================== */
+.hcard{background:linear-gradient(180deg,rgba(14,24,50,.86),rgba(9,16,36,.86));border:1px solid rgba(255,255,255,.09);border-radius:16px;box-shadow:0 12px 36px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(12px)}
+.lbl{font-size:10.5px;font-weight:800;letter-spacing:1.6px;color:#8E9BBB}
+#altBox{position:fixed;left:18px;top:18px;width:250px;padding:12px 14px 10px}
+.altRow{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.altRow b{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:.3px}
+.altRow #vsV{font-size:12px;font-weight:800;margin-left:auto}
+.altRow2{display:flex;justify-content:space-between;font-size:11px;color:#8E9BBB;font-weight:700;margin-top:5px}
+#altBox .nose{height:6px;margin-top:9px;border-radius:99px;background:linear-gradient(90deg,#FF4D4D 0 44%,#3DDC84 44% 66%,#FF8A2B 66%);opacity:.9}
+#altBox .nose .mk{top:-5px;width:4px;height:16px;margin-left:-2px;border-radius:2px;box-shadow:0 0 0 2px rgba(9,16,36,.9)}
+#goalBox{position:fixed;left:50%;top:18px;transform:translateX(-50%);padding:10px 22px 12px;text-align:center;min-width:420px;max-width:min(680px,calc(100vw - 560px))}
+.gTop{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:4px}
+#dots{display:flex;gap:5px;margin:0}
+#dots span{width:18px;height:5px;border-radius:99px;background:rgba(255,255,255,.14)}
+#dots span.done{background:#3DDC84} #dots span.now{background:#fff;animation:blink 1.2s infinite}
+#goalT{font-size:18px;font-weight:800;line-height:1.25}
+#goalS{font-size:13px;font-weight:700;margin-top:4px;min-height:0}
+#goalS:empty{display:none}
+#toast{top:auto;bottom:150px;font-size:14px;padding:8px 16px;background:rgba(9,16,36,.9);border-width:1px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+#pip{right:18px;top:18px;width:260px;height:146px;border-radius:14px;border:1px solid rgba(255,255,255,.15)}
+#pip.off{visibility:hidden!important}
+#pip span{font-size:10px}
+#cross{width:5px;height:5px;margin:-2.5px 0 0 -2.5px;background:rgba(255,255,255,.9);box-shadow:0 0 0 1.5px rgba(0,0,0,.35)}
+#zoneBox{display:none!important}
+#mission{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:min(560px,calc(100vw - 40px));padding:14px 16px;display:flex;align-items:center;gap:14px;border-left:4px solid var(--c,#FF8A2B)}
+#mission .ico{width:50px;height:50px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:22px;font-weight:900;color:#0A1226;background:var(--c,#FF8A2B);box-shadow:0 0 0 4px rgba(255,255,255,.06)}
+#mission .ico.dim{background:rgba(255,255,255,.1);color:#fff}
+#mission .txt{flex:1;min-width:0}
+#mission .tag{font-size:10.5px;font-weight:800;letter-spacing:1.5px;color:var(--c,#FF8A2B)}
+#mission .ttl{font-size:18px;font-weight:800;line-height:1.25;margin-top:2px}
+#mission .sub{font-size:13px;color:#A9B5D1;font-weight:600;margin-top:3px;line-height:1.4}
+#mission .sub b{color:#fff}
+#mission .code{display:inline-block;padding:1px 8px;border-radius:6px;background:rgba(255,95,162,.2);color:#FF8CC0;font-weight:900;font-size:16px;letter-spacing:2px}
+#mission .bar{height:6px;border-radius:99px;background:rgba(255,255,255,.1);margin-top:8px;overflow:hidden}
+#mission .bar i{display:block;height:100%;background:var(--c,#FF8A2B);border-radius:99px;transition:width .15s}
+#mission .key{flex:none;min-width:46px;height:46px;padding:0 10px;border-radius:12px;display:grid;place-items:center;font-size:18px;font-weight:900;background:#fff;color:#0A1226;box-shadow:0 4px 0 #9aa6c4}
+#mission .key.hold{animation:pulseKey 1s infinite}
+#mission .mate{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;font-weight:700}
+#mission .mate i{width:8px;height:8px;border-radius:50%;background:#5b6680;font-style:normal}
+#mission .mate i.on{background:#3DDC84;box-shadow:0 0 8px #3DDC84}
+#lockMsg{top:auto;bottom:auto;top:64%}
+#lockMsg div{background:rgba(9,16,36,.85);border:1px solid rgba(255,255,255,.1);border-radius:99px;padding:8px 18px;display:flex;gap:12px;align-items:center}
+#lockMsg b{font-size:14px;margin:0} #lockMsg span{font-size:12px}
+#s2Box{left:18px;top:18px;width:260px;padding:12px 14px;background:linear-gradient(180deg,rgba(14,24,50,.86),rgba(9,16,36,.86));border:1px solid rgba(255,255,255,.09);border-radius:16px}
+#s2Box label{font-size:10.5px;letter-spacing:1.4px}
+.cbar b{font-size:12px} .cbar div{height:6px}
+.cbar .hearts span{width:16px!important;height:16px!important;border-radius:4px}
+#muteBtn{width:36px;height:36px;font-size:15px;right:18px;bottom:20px;opacity:.7}
+#turretInfo{bottom:20px}
+
+/* =================== ADMIN =================== */
+#adminUI #admCams{position:fixed;left:18px;bottom:20px;width:300px;padding:10px;display:flex;flex-direction:column;gap:4px}
+#admCams button{display:flex;align-items:center;gap:10px;text-align:left;padding:8px 10px;border-radius:10px;background:transparent;font-size:13.5px;font-weight:700;color:#C9D3EA}
+#admCams button:hover{background:rgba(255,255,255,.06)}
+#admCams button.on{background:#FFD23F;color:#1a1400}
+#admCams button.on kbd{background:rgba(0,0,0,.15);border-color:rgba(0,0,0,.2);color:#1a1400}
+.admFollow{display:flex;align-items:center;gap:8px;margin-top:6px;padding:6px;border-radius:10px;background:rgba(255,255,255,.06)}
+.admFollow span{flex:1;text-align:center;font-weight:800}
+.admFollow button{justify-content:center;width:34px;background:rgba(255,255,255,.1)!important;color:#fff!important}
+.admHint{font-size:11.5px;color:#8E9BBB;line-height:1.7;margin-top:6px;padding:0 4px}
+#adminUI #admPlayers{position:fixed;right:18px;top:18px;width:250px;max-height:calc(100vh - 120px);overflow:auto;padding:12px}
+#admPlayers h5{font-size:10.5px;letter-spacing:1.5px;color:#8E9BBB;margin-bottom:6px}
+#admPlayers .ap{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:8px;cursor:pointer;font-size:13px}
+#admPlayers .ap:hover{background:rgba(255,255,255,.06)} #admPlayers .ap.on{background:rgba(255,210,63,.18)}
+#admPlayers .ap i{width:9px;height:9px;border-radius:50%;flex:none}
+#admPlayers .ap b{font-weight:800} #admPlayers .ap span{margin-left:auto;color:#8E9BBB;font-size:11.5px;text-align:right}
+#adminUI #admCtrl{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);padding:8px;display:flex;gap:6px;align-items:center}
+#admCtrl button{padding:10px 14px;border-radius:10px;font-weight:800;font-size:13.5px;background:rgba(255,255,255,.1)}
+#admCtrl button:hover{background:rgba(255,255,255,.18)}
+.admTag{font-size:11px;font-weight:900;letter-spacing:1.5px;padding:6px 10px;border-radius:8px;background:#FFD23F;color:#1a1400}
+body.adm #pip{display:none!important}
+
+@keyframes pulseKey{0%,100%{transform:translateY(0)}50%{transform:translateY(2px);box-shadow:0 2px 0 #9aa6c4}}
+@media (max-width:1250px){ #goalBox{max-width:calc(100vw - 300px);min-width:0} #altBox{width:190px} }
+
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
 @keyframes blink{0%,100%{filter:brightness(1)}50%{filter:brightness(1.35)}}
 @keyframes slide{from{opacity:0;transform:translateX(-20px)}to{opacity:1;transform:none}}
@@ -278,27 +354,31 @@ body.s2 #altBox, body.s2 #pip, body.s2 #dots{display:none!important}
 <canvas id="gl"></canvas>
 
 <div id="hud" class="hidden">
-  <div id="altBox" class="glass">
-    <label>ALTITUDE</label><div class="v" id="altV">0</div><div class="sub" id="vsV"></div><div class="sub" id="etaV" style="font-size:16px;font-weight:900;margin-top:2px"></div>
-    <label style="margin-top:10px">NARIZ DO AVIÃO</label>
+  <div id="altBox" class="hcard">
+    <div class="altRow"><span class="lbl">ALTITUDE</span><b id="altV">0</b><span id="vsV"></span></div>
     <div class="nose"><div class="g"></div><div class="mk" id="trimMk"></div></div>
-    <div class="noseLbl"><span>caindo</span><span>normal</span></div>
+    <div class="altRow2"><span>nariz do avião</span><span id="etaV"></span></div>
   </div>
-  <div id="goalBox" class="glass">
-    <div id="dots"></div>
+  <div id="goalBox" class="hcard">
+    <div class="gTop"><span class="lbl">OBJETIVO DA TURMA</span><div id="dots"></div></div>
     <div id="goalT"></div>
     <div id="goalS"></div>
   </div>
   <div id="toast" class="hidden"></div>
-  <div id="pip"><span>VISÃO DE FORA</span></div>
+  <div id="pip" class="off"><span>VISÃO DE FORA · V</span></div>
   <div id="cross"><i></i></div>
-  <div id="mission" class="glass"></div>
+  <div id="mission" class="hcard hidden"></div>
   <div id="zoneBox" class="hidden"></div>
-  <div id="lockMsg" class="hidden"><div class="glass"><b>Clique na tela para jogar</b><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> anda · mouse olha · <kbd>E</kbd> usa</span></div></div>
+  <div id="lockMsg" class="hidden"><div><b>Clique na tela para jogar</b><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andar · mouse olhar · <kbd>E</kbd> usar · <kbd>V</kbd> visão de fora</span></div></div>
   <div id="s2Box" class="glass hidden"></div>
   <div id="mini" class="glass hidden"></div>
   <div id="turretHud" class="hidden"><div class="tcross"></div><div id="turretInfo" class="glass"></div></div>
   <button id="muteBtn" title="Som">🔊</button>
+</div>
+<div id="adminUI" class="hidden">
+  <div id="admCams" class="hcard"></div>
+  <div id="admPlayers" class="hcard"></div>
+  <div id="admCtrl" class="hcard"></div>
 </div>
 <div id="s2Over" class="overlay hidden" style="background:linear-gradient(rgba(8,16,38,.1),rgba(8,16,38,.55))"></div>
 
@@ -315,6 +395,7 @@ body.s2 #altBox, body.s2 #pip, body.s2 #dots{display:none!important}
         <button class="btn" id="joinBtn" disabled>Entrar na sala</button>
         <button class="btn sec" id="soloBtn">Treinar sozinho</button>
         <button class="btn sec" id="telaoBtn" disabled>Modo telão (projetor)</button>
+        <button class="btn sec" id="adminBtn" disabled style="border:2px solid #FFD23F">★ Criar sala como ADMIN</button>
       </div>
       <div class="status" id="netStatus">Procurando servidor…</div>
     </div>

@@ -183,8 +183,8 @@ export function createCabin() {
   // ---- chaves de corte gigantes ----
   const switches = [];
   for (const i of [0, 1]) {
-    const z = ZONES['cut' + i];
-    const g = new THREE.Group(); g.position.set(z.x + (i === 0 ? 1.1 : 1.1), 0, z.z); root.add(g);
+    const z = ZONES.chaves;
+    const g = new THREE.Group(); g.position.set(z.x + 1.35, 0, z.z + (i === 0 ? -0.65 : 0.65)); root.add(g);
     const ped = new THREE.Mesh(new RoundedBoxGeometry(0.8, 1.0, 0.8, 3, 0.1), m.panel); ped.position.y = 0.5; g.add(ped);
     const lever = new THREE.Group(); lever.position.y = 1.0; g.add(lever);
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 12), m.metal); stick.position.y = 0.22; lever.add(stick);
@@ -192,6 +192,8 @@ export function createCabin() {
     const guard = new THREE.Group(); guard.position.set(-0.32, 1.0, 0); g.add(guard);
     const gm = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.55, 0.5, 2, 0.05), m.red); gm.position.set(0.32, 0.27, 0); guard.add(gm);
     const cs = canvasTex(256, 128);
+    cs.g.fillStyle = '#07101F'; cs.g.fillRect(0, 0, 256, 128); cs.g.textAlign = 'center';
+    cs.g.fillStyle = '#FF5FA2'; cs.g.font = '900 54px Rubik, Arial'; cs.g.fillText(`CHAVE ${i + 1}`, 128, 82); cs.t.needsUpdate = true;
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.35), new THREE.MeshBasicMaterial({ map: cs.t, toneMapped: false }));
     scr.position.set(-0.41, 0.62, 0); scr.rotation.y = -Math.PI / 2; g.add(scr);
     switches.push({ lever, guard, tip, cs, code: null });
@@ -328,15 +330,7 @@ export function createCabin() {
       const thrAng = -0.5 + ((v.throttle ?? 90) - 50) / 50;
       for (const lv of levers) lv.rotation.z = lerp(lv.rotation.z, -thrAng, 0.2);
       switches.forEach((s, i) => {
-        const code = v.cutCodes ? `${v.cutCodes[1 - i]}|${v.diagnosed}` : null;
-        if (code !== s.code) {
-          s.code = code; const g = s.cs.g;
-          g.fillStyle = '#07101F'; g.fillRect(0, 0, 256, 128); g.textAlign = 'center';
-          g.fillStyle = '#FF5FA2'; g.font = '800 22px Rubik, Arial'; g.fillText(`CÓDIGO DA CHAVE ${2 - i}`, 128, 34);
-          g.fillStyle = '#fff'; g.font = '900 60px Rubik, Arial'; g.fillText(v.diagnosed && v.cutCodes ? v.cutCodes[1 - i] : '----', 128, 102);
-          s.cs.t.needsUpdate = true;
-        }
-        const opening = (v.cutProg && v.cutProg[i] > 0) || (v.switches && v.switches[i]);
+        const opening = (v.unlocked && v.unlocked[i]) || (v.switches && v.switches[i]);
         s.guard.rotation.z = lerp(s.guard.rotation.z, opening ? 1.9 : 0, 0.15);
         s.lever.rotation.z = lerp(s.lever.rotation.z, v.switches && v.switches[i] ? -0.8 : 0.6, 0.2);
         s.tip.material = v.switches && v.switches[i] ? m.green : m.white;
@@ -347,12 +341,12 @@ export function createCabin() {
       for (const k of ['diagL', 'diagR']) pillars[k].btn.position.y = 1.24 - (myZone === k && v.phase === 'voo' ? 0.02 : 0);
       // zonas: a sua equipe ganha um feixe de luz; progresso aparece no anel
       const cp = v.cutout ? 1 : ((v.cutProg || [0])[0] || 0) / 3;
-      const progOf = { manete: v.maneteDone ? 1 : (v.maneteProg || 0) / 6, cut0: cp, cut1: cp, radio: v.radioDone ? 1 : (v.radioProg || 0) / 5 };
+      const progOf = { manete: v.maneteDone ? 1 : (v.maneteProg || 0) / 6, chaves: cp, radio: v.radioDone ? 1 : (v.radioProg || 0) / 5 };
       radioLed.material.emissive.set(v.radioDone ? '#3DDC84' : (v.counts && v.counts.radio && Math.sin(t * 12) > 0) ? '#FFD23F' : '#FF4D4D');
       for (const [k, zz] of Object.entries(zones)) {
         const team = zz.z.team;
         const mine = v.phase === 'voo' && (myTeams.includes(team));
-        const done = (k === 'radio' && v.radioDone) || (k.startsWith('diag') && v.diagnosed) || (k === 'manete' && v.maneteDone) || (k.startsWith('cut') && v.switches && v.switches[+k.slice(-1)]) || (k === 'manche' && v.cutout);
+        const done = (k === 'radio' && v.radioDone) || (k.startsWith('diag') && v.diagnosed) || (k === 'manete' && v.maneteDone) || (k === 'chaves' && v.cutout) || (k === 'manche' && v.cutout);
         zz.beam.material.opacity = mine && !done ? 0.07 + 0.05 * Math.sin(t * 4) : 0;
         zz.disc.material.opacity = (mine && !done ? 0.28 : 0.12) + (myZone === k ? 0.15 : 0);
         zz.ring.material.opacity = done ? 0.35 : 0.9;

@@ -28,7 +28,7 @@ addEventListener('resize', resize); resize();
 const audio = createAudio();
 
 // ================= REDE / MODO =================
-let mode = null, myId = null, snap = null, room = null, sock = null, spectator = false;
+let mode = null, myId = null, snap = null, room = null, sock = null, spectator = false, admin = false;
 const send = a => { if (mode === 'online' && sock) sock.emit('act', a); else if (mode === 'local' && room) room.act(myId, a); };
 
 try { $('nameIn').value = localStorage.getItem('hz-nome') || ''; $('salaIn').value = localStorage.getItem('hz-sala') || ''; } catch {}
@@ -36,9 +36,9 @@ const canOnline = /^https?:/.test(location.protocol) && !/claudeusercontent|clau
 if (canOnline) {
   try {
     sock = io({ reconnectionAttempts: 4, timeout: 4000, transports: ['websocket', 'polling'] });
-    sock.on('connect', () => { $('netStatus').textContent = 'Servidor conectado ✓ — todos na mesma sala jogam juntos'; $('netStatus').className = 'status ok'; $('joinBtn').disabled = false; $('telaoBtn').disabled = false; });
+    sock.on('connect', () => { $('netStatus').textContent = 'Servidor conectado ✓ — todos na mesma sala jogam juntos'; $('netStatus').className = 'status ok'; $('joinBtn').disabled = false; $('telaoBtn').disabled = false; $('adminBtn').disabled = false; });
     sock.on('connect_error', () => { $('netStatus').textContent = 'Sem servidor encontrado: use "Treinar sozinho" ou rode o servidor (npm start).'; $('netStatus').className = 'status'; });
-    sock.on('welcome', w => { myId = w.id; $('roomInfo').textContent = `Sala "${w.sala}" · aguardando a turma`; });
+    sock.on('welcome', w => { myId = w.id; if (!w.admin) $('roomInfo').textContent = `Sala "${w.sala}" · aguardando a turma`; });
     sock.on('state', s => { snap = s; });
     sock.on('disconnect', () => { if (mode === 'online') showToast('Conexão perdida… tentando reconectar', 'ruim'); });
   } catch { sock = null; }
@@ -55,6 +55,12 @@ $('joinBtn').onclick = () => {
 $('telaoBtn').onclick = () => {
   if (!sock) return; audio.init(); mode = 'online'; spectator = true;
   sock.emit('join', { telao: true, sala: $('salaIn').value.trim() || 'turma' }); showWait();
+};
+$('adminBtn').onclick = () => {
+  if (!sock) return; audio.init(); mode = 'online'; spectator = true; admin = true;
+  const sala = $('salaIn').value.trim() || 'turma'; try { localStorage.setItem('hz-sala', sala); } catch {}
+  sock.emit('join', { admin: true, sala }); showWait();
+  $('roomInfo').textContent = `ADMIN da sala "${sala}" · você observa e controla a partida`;
 };
 $('soloBtn').onclick = () => {
   audio.init(); mode = 'local';
@@ -77,8 +83,8 @@ const keys = new Set();
 let locked = false, dragLook = false;
 const play2 = createPlay2({
   renderer, $, send: a => send(a), V, P, keys, audio,
-  me: () => me(), myId: () => myId, snap: () => snap, isHost: () => isHost(), spectator: () => spectator, online: () => mode === 'online',
-  locked: () => locked, dragging: () => dragLook, exitLock: () => exitLock(), toast: (t, k) => showToast(t, k),
+  me: () => me(), myId: () => myId, admin: () => admin, adminView: () => adminView(), viewerId: () => (admin ? (adminView().follow || {}).id : myId), snap: () => snap, isHost: () => isHost(), spectator: () => spectator, online: () => mode === 'online',
+  locked: () => locked, dragging: () => dragLook, exitLock: () => exitLock(), toast: (t, k) => showToast(t, k), task: o => renderTask(o),
 });
 
 function syncView(dt) {
@@ -90,7 +96,7 @@ function syncView(dt) {
   lastPhase = S.phase;
 }
 const me = () => snap && snap.players.find(p => p.id === myId);
-const isHost = () => snap && snap.hostId === myId && myId != null;
+const isHost = () => admin || (snap && snap.hostId === myId && myId != null);
 function myTeams() {
   const p = me(); if (!p || spectator) return [];
   const st = [...p.stations]; if (V.cutout && !st.includes('roda')) st.push('roda');
@@ -115,6 +121,8 @@ function onPhase(from, to) {
     world.resetSplash();
   }
   if (to === 'decolagem') buildRoleCard();
+  if (to === 'decolagem' && admin) $('intro').classList.add('hidden');
+  document.body.classList.toggle('adm', admin);
   if (to === 'voo') { const a = spawnPos(p ? p.seat : 0); Object.assign(P, { x: a.x, z: a.z, seated: false }); audio.alert(); }
   if (to === 'queda') { release(); audio.crash(); }
   if (to === 'vitoria') { release(); audio.win(); }
@@ -139,6 +147,7 @@ function exitLock() { try { if (document.pointerLockElement) document.exitPointe
 canvas.addEventListener('mousedown', e => { if (S2.has(V.phase) && play2.mousedown(e.button, locked)) return; if (!locked) dragLook = true; else if (e.button === 0) use(true); });
 addEventListener('mouseup', e => { dragLook = false; if (e.button === 0) use(false); });
 addEventListener('mousemove', e => {
+  if (admin && dragLook) { ADM.free.yaw -= e.movementX * 0.003; ADM.free.pitch = clamp(ADM.free.pitch - e.movementY * 0.003, -1.4, 1.4); return; }
   if (!(locked || dragLook) || spectator) return;
   if (S2.has(V.phase) && play2.mousemove(e.movementX, e.movementY)) return;
   P.yaw -= e.movementX * 0.0022; P.pitch = clamp(P.pitch - e.movementY * 0.0022, -1.3, 1.3);
@@ -146,6 +155,7 @@ addEventListener('mousemove', e => {
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
+  if (admin && V.phase !== 'lobby') { keys.add(k); if (k === ' ') e.preventDefault(); admKey(e); return; }
   if (S2.has(V.phase)) {
     if (k === 'enter' && V.phase === 'porta') { send({ type: 'skipIntro' }); return; }
     if (play2.keydown(e)) { if (k === ' ' || k.startsWith('arrow')) e.preventDefault(); return; }
@@ -159,6 +169,7 @@ addEventListener('keydown', e => {
   if (k === 'q' && !e.repeat && zoneAt(P) === 'roda') use(true, 'q');
   if (k === 'enter' && V.phase === 'decolagem') send({ type: 'skipIntro' });
   if (k === 'm') $('muteBtn').click();
+  if (k === 'v' && !e.repeat) $('pip').classList.toggle('off');
 });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); if (k === 'e') use(false); });
 addEventListener('blur', () => { keys.clear(); release(); });
@@ -190,15 +201,38 @@ function use(down, key = 'e') {
     return openMini1({ titulo: 'MANETES · REDUZIR POTÊNCIA', ask: 'Aperte as setas do teclado nesta ordem:', tipo: 'setas', alvo: Array.from({ length: 8 }, () => arrows[Math.floor(Math.random() * 4)]).join(''),
       submit: () => { send({ type: 'manete' }); return true; } });
   }
-  if (z === 'cut0' || z === 'cut1') {
-    const i = +z.slice(-1);
-    if (!V.diagnosed) { audio.bad(); return; }
-    if (!V.unlocked[i]) return openMini1({ titulo: `CHAVE ${i + 1} · DESTRAVAR`, ask: `Digite o código da CHAVE ${i + 1}.<br>Ele aparece no painel da <b>CHAVE ${2 - i}</b>: peça para um colega ler!`, tipo: 'texto', numeric: true,
+  if (z === 'chaves') {
+    const pr = pairInfo();
+    if (!pr || !V.diagnosed) { audio.bad(); return; }
+    if (!V.unlocked[pr.i]) return openMini1({ titulo: `CHAVE ${pr.i + 1} · DESTRAVAR`, numeric: true, tipo: 'texto',
+      ask: pr.solo ? `Treino: digite o código <b>${V.cutCodes[pr.i]}</b>` : `Digite o código da sua chave.<br><b>${pr.mate}</b> está vendo o seu código: peça para ele(a) ler em voz alta!`,
       submit: txt => { send({ type: 'unlock', code: txt.trim() }); return true; } });
   }
   const mp = me();
   if (z === 'manche' && mp && mp.tired) { audio.bad(); return; }
   P.holding = true; send({ type: 'hold', on: true });
+}
+// dupla das chaves: quem é você nela e quem é o parceiro
+function pairInfo() {
+  const pair = V.cutPair || [];
+  const i = pair.indexOf(myId);
+  if (i < 0) return null;
+  const solo = pair[0] === pair[1];
+  const j = solo ? i : 1 - i;
+  const mp = snap && snap.players.find(p => p.id === pair[j]);
+  const idx = solo ? (V.unlocked && V.unlocked[0] ? 1 : 0) : i;
+  return { i: idx, j: solo ? idx : j, solo, mate: solo ? 'você' : (mp ? mp.name : '…'), mateP: mp, mateIn: !!(V.pairIn && V.pairIn[j]), mateCode: V.cutCodes ? V.cutCodes[solo ? idx : j] : '----' };
+}
+// cartão de tarefa único (embaixo, no centro)
+function renderTask(o) {
+  const el = $('mission');
+  if (!o) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.style.setProperty('--c', o.color || '#FF8A2B');
+  const ico = o.arrow != null ? `<div class="ico" style="transform:rotate(${o.arrow}rad)">▲</div>` : `<div class="ico ${o.dim ? 'dim' : ''}">${o.icon || '✓'}</div>`;
+  const bar = o.bar != null ? `<div class="bar"><i style="width:${Math.round(clamp(o.bar, 0, 1) * 100)}%"></i></div>` : '';
+  const key = o.key ? `<div class="key ${o.hold ? 'hold' : ''}">${o.key}</div>` : '';
+  setH(el, `${ico}<div class="txt"><div class="tag">${o.tag || ''}</div><div class="ttl">${o.title || ''}</div>${o.sub ? `<div class="sub">${o.sub}</div>` : ''}${o.extra || ''}${bar}</div>${key}`);
 }
 // mini-tarefas da Etapa 1 (digitar / sequência de setas)
 let mini1 = null;
@@ -277,21 +311,81 @@ function placeFP(W, H) {
 function stepInfo() {
   const S = V;
   if (!S.diagnosed) return [0, 'SENSORES: descubram qual sensor está errado', 'sensores'];
-  if (!S.cutout) return [1, S.unlocked && S.unlocked[0] && S.unlocked[1] ? 'CHAVES DE CORTE: segurem as 2 chaves AO MESMO TEMPO' : 'CHAVES DE CORTE: troquem os códigos e destravem as 2 chaves', 'corte'];
+  if (!S.cutout) { const nm = (S.cutPair || []).map(id => { const p = snap && snap.players.find(q => q.id === id); return p ? p.name : '?'; }); const dupla = nm[0] === nm[1] ? nm[0] : nm.join(' + '); return [1, `CHAVES: a dupla ${dupla} desliga o MCAS juntos`, 'corte']; }
   if (!S.maneteDone) return [2, 'MANETES: acertem a sequência para reduzir a potência', 'manete'];
   if (!S.radioDone) return [3, 'SENSORES: mandem o MAYDAY pelo RÁDIO', 'sensores'];
   return [4, 'TODOS NA RODA MANUAL: alternem Q e E sem parar!', 'roda'];
+}
+function taskCard(p) {
+  const teams = myTeams();
+  const pr = pairInfo();
+  const z = zoneAt(P);
+  // estação mais urgente da minha equipe
+  const order = [['sensores', !V.diagnosed, 'diagL'], ['sensores', V.diagnosed && !V.radioDone, 'radio'], ['corte', !V.cutout && !!pr, 'chaves'], ['compensador', !V.cutout, 'manche'], ['manete', !V.maneteDone, 'manete'], ['roda', V.cutout, 'roda']];
+  let target = null;
+  for (const [tm, need, zz] of order) if (teams.includes(tm) && need) { target = [tm, zz]; break; }
+  const team = target ? target[0] : (z ? ZONES[z].team : teams[0]);
+  const color = STATIONS[team].cor;
+  const tag = teams.length >= 5 ? 'TREINO · TODAS AS EQUIPES' : `SUA EQUIPE · ${STATIONS[teams[0]].nome}`;
+  const mateLine = pr && !pr.solo && !V.cutout ? `<div class="mate"><i class="${pr.mateIn ? 'on' : ''}"></i>Dupla: <b>${escapeHtml(pr.mate)}</b> ${pr.mateIn ? 'está no painel ✓' : (pr.mateP ? `· a ${Math.round(Math.hypot(pr.mateP.pos.x - P.x, pr.mateP.pos.z - P.z))} m` : '')}</div>` : '';
+  // ---- dentro de um círculo: o que fazer aqui ----
+  if (z) {
+    const Z = ZONES[z], ok = canUse(Z.team), c = STATIONS[Z.team].cor;
+    const o = { color: c, tag: Z.nome, icon: { diagL: '📟', diagR: '📟', radio: '📻', manche: '🕹', manete: '⚡', chaves: '🔑', roda: '⚙' }[z] };
+    if (!ok) return { ...o, icon: '✕', dim: true, title: 'Esta não é a sua estação', sub: `Aqui é da equipe ${STATIONS[Z.team].nome}. Siga para a sua.` };
+    if (z === 'diagL' || z === 'diagR') {
+      if (V.diagnosed) return { ...o, title: 'Diagnóstico feito ✓', sub: 'O sensor ESQUERDO estava com defeito' };
+      if (V.diagLock > 0) return { ...o, icon: '!', title: 'Errado! Espere um instante…', sub: 'Olhe o telão de novo: o normal é entre 2° e 8°' };
+      return { ...o, key: 'E', title: 'Fazer o diagnóstico', sub: 'Digite o valor do sensor que está mentindo' };
+    }
+    if (z === 'radio') {
+      if (!V.diagnosed) return { ...o, icon: '🔒', dim: true, title: 'Rádio travado', sub: 'Primeiro descubram o sensor com defeito' };
+      if (V.radioDone) return { ...o, title: 'MAYDAY enviado ✓', sub: 'A torre foi avisada' };
+      return { ...o, key: 'E', title: 'Chamar a torre de controle', sub: 'Digite a mensagem MAYDAY' };
+    }
+    if (z === 'manche') {
+      if (V.cutout) return { ...o, title: 'MCAS desligado ✓', sub: 'Vá para a RODA MANUAL, no fundo' };
+      const st = p.stamina ?? 100;
+      if (p.tired) return { ...o, icon: '…', title: 'Cansado! Solte e deixe um colega', sub: 'Sua força volta em alguns segundos', bar: st / 100 };
+      return { ...o, key: 'E', hold: P.holding, title: P.holding ? 'Segurando! Não solte…' : 'Segure E para puxar o nariz', sub: `Sua força ${st}% · ${V.holders || 0} segurando agora · revezem!`, bar: st / 100 };
+    }
+    if (z === 'manete') {
+      if (V.maneteDone) return { ...o, title: 'Potência reduzida ✓', sub: 'Agora ajude na RODA MANUAL' };
+      return { ...o, key: 'E', title: 'Reduzir a potência', sub: 'Acerte uma sequência de 8 setas' };
+    }
+    if (z === 'chaves') {
+      if (V.cutout) return { ...o, title: 'MCAS desligado ✓', sub: 'Todos para a RODA MANUAL!' };
+      if (!pr) return { ...o, icon: '✕', dim: true, title: 'Tarefa de outra dupla', sub: 'Siga para a sua estação' };
+      if (!V.diagnosed) return { ...o, icon: '🔒', dim: true, title: 'Chaves travadas', sub: 'Esperem os SENSORES acertarem o diagnóstico', extra: mateLine };
+      if (!V.unlocked[pr.i]) return { ...o, key: 'E', title: `Destravar a CHAVE ${pr.i + 1}`, sub: pr.solo ? `Treino: o código é <span class="code">${V.cutCodes[pr.i]}</span>` : `${escapeHtml(pr.mate)} vai ler o seu código. Diga a ele(a) o código dele(a): <span class="code">${pr.mateCode}</span>`, extra: mateLine };
+      if (!V.unlocked[pr.j]) return { ...o, icon: '…', title: `CHAVE ${pr.i + 1} destravada ✓`, sub: `Diga para ${escapeHtml(pr.mate)} o código dele(a): <span class="code">${pr.mateCode}</span>`, extra: mateLine };
+      const mateHold = pr.solo || (pr.mateP && pr.mateP.holding && pr.mateIn);
+      return { ...o, key: 'E', hold: P.holding, title: P.holding ? (mateHold ? 'Os dois juntos! Não soltem…' : `Segurando… esperando ${escapeHtml(pr.mate)}`) : `Segure E junto com ${escapeHtml(pr.mate)}`,
+        sub: pr.solo ? 'Treino: segure por 3 segundos' : (mateHold ? `${escapeHtml(pr.mate)} está segurando ✓` : `${escapeHtml(pr.mate)} ainda não está segurando`), bar: (V.cutProg[0] || 0) / TUNING.cutTime, extra: mateLine };
+    }
+    if (z === 'roda') {
+      if (!V.cutout) return { ...o, icon: '🔒', dim: true, title: 'Roda presa', sub: 'Só gira depois que a dupla das CHAVES desligar o MCAS' };
+      return { ...o, key: 'Q E', hold: true, title: 'Alterne Q e E bem rápido!', sub: V.maneteDone ? 'A roda está leve: girem!' : 'PESADA: falta reduzir a potência (MANETES)', bar: clamp((V.trim - 2) / (TUNING.greenMin - 2), 0, 1) };
+    }
+  }
+  // ---- fora: para onde ir ----
+  if (!target) return { color: '#3DDC84', tag, title: 'Sua parte está feita! ✓', sub: 'Ajude a turma: a RODA MANUAL precisa de todo mundo' };
+  const Z = ZONES[target[1]];
+  const dx = Z.x - P.x, dz = Z.z - P.z, d = Math.hypot(dx, dz);
+  let sub = STATIONS[target[0]].acao;
+  if (target[0] === 'corte') sub = !V.diagnosed ? `Vá ao painel e espere com a sua dupla. As chaves destravam depois do diagnóstico.` : `Encontre ${escapeHtml(pr.mate)} no painel: cada um digita o código que o outro lê.`;
+  return { color, tag, arrow: -(Math.atan2(-dz, dx) - P.yaw), title: `${Z.nome} · ${d.toFixed(0)} m`, sub, extra: target[0] === 'corte' ? mateLine : '' };
 }
 function updateHUD(dt) {
   // altitude e nariz
   setT('altV', `${fmt(Math.max(0, V.alt))} pés`);
   $('altV').style.color = V.alt < 1500 ? '#FF4D4D' : V.alt < 3000 ? '#FFD23F' : '#fff';
   const vs = V.vs || 0;
-  setT('vsV', Math.abs(vs) < 150 ? '— nivelado' : vs > 0 ? '▲ subindo' : vs < -2000 ? '▼▼ CAINDO RÁPIDO' : '▼ caindo');
+  setT('vsV', Math.abs(vs) < 150 ? '— nivelado' : vs > 0 ? '▲ subindo' : vs < -2000 ? '▼▼ caindo' : '▼ caindo');
   $('vsV').style.color = vs < -1500 ? '#FF4D4D' : vs < -150 ? '#FFD23F' : '#3DDC84';
   $('trimMk').style.left = `${clamp(V.trim / 10, 0, 1) * 100}%`;
   const eta = vs < -100 ? Math.max(0, V.alt / (-vs / 60)) : null;
-  setT('etaV', V.phase === 'voo' && eta != null ? `🌊 mar em ~${Math.ceil(eta)} s` : '');
+  setT('etaV', V.phase === 'voo' && eta != null ? `mar em ~${Math.ceil(eta)} s` : '');
   $('etaV').style.color = eta != null && eta < 30 ? '#FF4D4D' : '#FFD23F';
 
   // objetivo
@@ -301,82 +395,19 @@ function updateHUD(dt) {
   let sub = '', subC = '#A9B5D1';
   if (V.phase === 'voo') {
     if (V.alt < 1500) { sub = '⚠ ALTITUDE MUITO BAIXA!'; subC = '#FF4D4D'; }
-    else if (V.mcasOn) { sub = `▼ MCAS empurrando o nariz! COMPENSADOR: segurem E no MANCHE${V.holders ? ` (${V.holders} segurando)` : ''}`; subC = '#FF4D4D'; }
+    else if (V.mcasOn) { sub = `▼ MCAS empurrando o nariz · ${V.holders || 0} no manche`; subC = '#FF4D4D'; }
     else if (!V.cutout) { sub = `MCAS em pausa · volta em ${Math.ceil(V.mcasTimer)}s`; subC = '#FFD23F'; }
-    else if (!V.maneteDone) { sub = 'A roda está PESADA: falta reduzir a potência!'; subC = '#FF8A2B'; }
+    else if (!V.maneteDone) { sub = 'Roda pesada: falta reduzir a potência'; subC = '#FF8A2B'; }
     else if (V.greenTime > 0) { sub = `Estabilizando… ${V.greenTime.toFixed(1)} de ${TUNING.winHold}s`; subC = '#3DDC84'; }
   }
   setT('goalT', won ? 'MISSÃO CUMPRIDA!' : V.phase === 'queda' ? 'O AVIÃO ESTÁ CAINDO!' : V.phase === 'decolagem' ? 'Decolagem… tudo tranquilo' : txt);
   $('goalT').style.color = won ? '#3DDC84' : team ? STATIONS[team].cor : '#fff';
   setT('goalS', sub); $('goalS').style.color = subC;
 
-  // minha equipe
-  const mi = $('mission'), p = me();
-  if (!p || spectator || V.phase !== 'voo') mi.classList.add('hidden');
-  else {
-    mi.classList.remove('hidden');
-    const teams = myTeams();
-    // estação mais urgente da minha equipe
-    let target = null;
-    const cnt = V.counts || {};
-    const myCut = (cnt.cut0 || 0) <= (cnt.cut1 || 0) ? 'cut0' : 'cut1';
-    const order = [['sensores', !V.diagnosed, 'diagL'], ['sensores', V.diagnosed && !V.radioDone, 'radio'], ['compensador', !V.cutout, 'manche'], ['corte', V.diagnosed && !V.cutout, myCut], ['manete', !V.maneteDone, 'manete'], ['roda', V.cutout, 'roda'], ['corte', !V.diagnosed, myCut]];
-    for (const [tm, need, z] of order) if (teams.includes(tm) && need) { target = [tm, z]; break; }
-    const tm = target ? target[0] : teams[0], c = STATIONS[tm].cor;
-    let go = '';
-    if (target) {
-      const Z = ZONES[target[1]];
-      const dx = Z.x - P.x, dz = Z.z - P.z, d = Math.hypot(dx, dz), inside = d <= Z.r;
-      const ang = Math.atan2(-dz, dx) - P.yaw;
-      go = `<div class="go"><div class="arrow" style="--c:${c};transform:rotate(${inside ? 0 : -ang}rad)">${inside ? '✓' : '▲'}</div><div><b>${inside ? 'Você está no lugar certo!' : Z.nome}</b><div class="hint">${inside ? 'use a tecla E' : `${d.toFixed(0)} m · siga a seta`}</div></div></div>`;
-    } else go = `<div class="go"><div class="arrow" style="--c:#3DDC84">✓</div><div><b>Sua parte está feita!</b><div class="hint">ajude a turma e torça</div></div></div>`;
-    const waitCut = tm === 'corte' && !V.diagnosed ? '<div class="hint" style="margin-top:6px">As chaves só liberam depois que os SENSORES acertarem.</div>' : '';
-    setH(mi, `<span class="badge" style="background:${c}">${teams.length >= 5 ? 'TREINO · TODAS' : STATIONS[tm].nome}</span><div class="act">${STATIONS[tm].acao}</div>${waitCut}${go}`);
-  }
-
-  // caixa da zona (no centro, embaixo)
-  const zb = $('zoneBox'), z = V.phase === 'voo' && !spectator && !mini1 ? zoneAt(P) : null;
-  if (!z) zb.classList.add('hidden');
-  else {
-    zb.classList.remove('hidden');
-    const Z = ZONES[z], col = STATIONS[Z.team].cor, ok = canUse(Z.team);
-    zb.style.setProperty('--c', col); zb.classList.toggle('no', !ok);
-    let t = '', s = '', bar = null;
-    if (!ok) { t = Z.nome; s = `Esta é a estação da equipe ${STATIONS[Z.team].nome}`; }
-    else if (z === 'diagL' || z === 'diagR') {
-      const val = z === 'diagL' ? V.aoaL : V.aoaR;
-      if (V.diagnosed) { t = 'Diagnóstico feito ✓'; s = 'O sensor ESQUERDO estava com defeito'; }
-      else if (V.diagLock > 0) { t = 'Errado! Espere…'; s = 'olhem o telão de novo: o normal é entre 2° e 8°'; }
-      else { t = '[E] Fazer o diagnóstico'; s = 'você vai digitar o valor do sensor que está mentindo'; }
-    } else if (z === 'manche') {
-      if (V.cutout) { t = 'MCAS desligado ✓'; s = 'vá para a RODA MANUAL'; }
-      else { const mp = me(); const st = mp ? mp.stamina : 100;
-        if (mp && mp.tired) { t = 'CANSADO! Solte e deixe um colega'; s = 'sua força volta em alguns segundos'; }
-        else { t = P.holding ? 'SEGURANDO! Não solte…' : '[Segure E] Puxar o nariz para cima'; s = `sua força: ${st}% · ${V.holders || 0} segurando · revezem!`; }
-        bar = st / 100; }
-    } else if (z === 'manete') {
-      if (V.maneteDone) { t = 'Potência reduzida ✓'; s = 'agora ajude na RODA MANUAL'; bar = 1; }
-      else { t = '[E] Reduzir a potência'; s = 'você vai acertar uma sequência de 8 setas'; }
-    } else if (z === 'cut0' || z === 'cut1') {
-      const i = +z.slice(-1), other = i ? 'CHAVE 1' : 'CHAVE 2';
-      if (!V.diagnosed) { t = `${Z.nome} travada 🔒`; s = 'esperem os SENSORES acertarem o diagnóstico'; }
-      else if (V.cutout) { t = 'Chaves desligadas ✓'; s = 'vá para a RODA MANUAL'; bar = 1; }
-      else if (!V.unlocked[i]) { t = `[E] Destravar a ${Z.nome}`; s = `📟 Neste painel: código da ${other} = <b style="color:#FF5FA2;font-size:20px">${V.cutCodes[1 - i]}</b> · avise o colega!`; }
-      else if (!V.unlocked[1 - i]) { t = `${Z.nome} destravada ✓`; s = `📟 Código da ${other} = <b style="color:#FF5FA2;font-size:20px">${V.cutCodes[1 - i]}</b> · falta destravar a ${other}`; }
-      else if (!P.holding) { t = `[Segure E] ${Z.nome}`; s = `alguém precisa segurar a ${other} ao mesmo tempo`; bar = (V.cutProg[0] || 0) / TUNING.cutTime; }
-      else if (!V.bothHeld) { t = `Esperando a ${other}…`; s = `chamem alguém para segurar a ${other} junto!`; bar = (V.cutProg[0] || 0) / TUNING.cutTime; }
-      else { t = 'As duas juntas! Não soltem…'; s = 'desligando o MCAS'; bar = (V.cutProg[0] || 0) / TUNING.cutTime; }
-    } else if (z === 'radio') {
-      if (!V.diagnosed) { t = 'Rádio 🔒'; s = 'primeiro descubram o sensor com defeito'; }
-      else if (V.radioDone) { t = 'MAYDAY enviado ✓'; s = 'a torre foi avisada'; bar = 1; }
-      else { t = '[E] Chamar a torre de controle'; s = 'você vai digitar a mensagem MAYDAY'; }
-    } else if (z === 'roda') {
-      if (!V.cutout) { t = 'Roda presa 🔒'; s = 'só gira depois que as 2 CHAVES DE CORTE forem desligadas'; }
-      else { t = 'Alternem [Q] e [E] bem rápido!'; s = V.maneteDone ? 'a roda está leve: girem!' : 'PESADA: falta reduzir a potência (MANETES)'; bar = clamp((V.trim - 2) / (TUNING.greenMin - 2), 0, 1); }
-    }
-    setH(zb, `<b>${t}</b><span>${s}</span>${bar != null ? `<div class="bar"><div style="width:${Math.round(bar * 100)}%"></div></div>` : ''}`);
-    zb.style.transform = `translateX(-50%) scale(${flash > 0 ? 1.04 : 1})`;
-  }
+  // ----- cartão de tarefa (um só) -----
+  const p = me();
+  if (!p || spectator || V.phase !== 'voo' || mini1) renderTask(null);
+  else renderTask(taskCard(p));
   flash = Math.max(0, flash - dt);
   $('cross').classList.toggle('hidden', V.phase !== 'voo' || spectator);
   $('lockMsg').classList.toggle('hidden', locked || spectator || V.phase !== 'voo' || dragLook || V.ft > 20 || !!mini1);
@@ -412,7 +443,7 @@ function updateLobby() {
   const cd = snap.s.countdown;
   setT('readyMsg', cd != null ? `Todos prontos! Decolando em ${Math.ceil(cd)}…` : `${nr} de ${hs.length} prontos · o voo começa quando TODOS apertarem "Estou pronto"`);
   $('readyMsg').style.color = cd != null ? '#3DDC84' : '#A9B5D1';
-  setT('waitMsg', isHost() ? `Você é o comandante ★ da sala.` : spectator ? `Telão conectado · ${hs.length} jogador(es)` : `${hs.length} jogador(es) na sala.`);
+  setT('waitMsg', admin ? `Você é o ADMIN: a partida começa quando todos os jogadores estiverem prontos (ou use o botão).` : isHost() ? `Você é o comandante ★ da sala.` : spectator ? `Telão conectado · ${hs.length} jogador(es)` : `${hs.length} jogador(es) na sala.`);
 }
 const CASE = `<div class="case"><h5>O CASO REAL</h5>Em outubro de 2018 (Lion Air 610) e março de 2019 (Ethiopian 302), dois Boeing 737 MAX caíram poucos minutos após a decolagem. Um <b>único sensor de ângulo</b> com defeito fez o sistema automático MCAS empurrar o nariz para baixo várias vezes. <b>346 pessoas morreram</b>.<br><br><b>Perigo:</b> um sistema que dependia de um só sensor. <b>Risco:</b> foi subestimado, e os pilotos nem tinham treinamento sobre o MCAS. <b>Tratamento correto:</b> reconhecer o problema, desligar o MCAS e reduzir a velocidade.</div>`;
 function updateEnd() {
@@ -446,6 +477,116 @@ function placeExtCam(t, dt) {
   extCam.lookAt(pg.x + 3, pg.y - (V.phase === 'queda' ? 2 : 0), pg.z);
 }
 
+// ================= ADMIN: câmeras e painel =================
+const VIEWS1 = [
+  { id: 'geral', nome: 'Visão geral da cabine', pos: [-15.2, 5.2, 0], look: [10, 0.6, 0] },
+  { id: 'frente', nome: 'Frente: sensores, manche, manetes', pos: [0.5, 4.2, -4.6], look: [13, 1.2, 0.5] },
+  { id: 'fundo', nome: 'Fundo: chaves, rádio, roda', pos: [6, 4.6, 4.2], look: [-15, 0.8, -1.5] },
+  { id: 'fora', nome: 'Avião por fora' },
+  { id: 'livre', nome: 'Câmera livre' },
+  { id: 'seguir', nome: 'Olhos de um jogador' },
+];
+const VIEWS2 = [
+  { id: 'mar', nome: 'Mar: nado até o submarino' },
+  { id: 'baixo', nome: 'Submarino: andar de baixo' },
+  { id: 'cima', nome: 'Submarino: andar de cima' },
+  { id: 'fundo', nome: 'Fundo do mar: bichos e mísseis' },
+  { id: 'livre', nome: 'Câmera livre' },
+  { id: 'seguir', nome: 'Olhos de um jogador' },
+];
+const ADM = { view1: 0, view2: 0, follow: 0, free: { x: -8, y: 4, z: 0, yaw: 0, pitch: -0.25 }, lastView: '' };
+const admViews = () => (S2.has(V.phase) ? VIEWS2 : VIEWS1);
+function admFollowPlayer() {
+  const ps = snap ? snap.players : []; if (!ps.length) return null;
+  ADM.follow = ((ADM.follow % ps.length) + ps.length) % ps.length; return ps[ADM.follow];
+}
+function adminView() {
+  const list = admViews(), i = S2.has(V.phase) ? ADM.view2 : ADM.view1;
+  return { ...list[i % list.length], free: ADM.free, follow: admFollowPlayer() };
+}
+function setAdminView(i) {
+  if (S2.has(V.phase)) ADM.view2 = i; else ADM.view1 = i;
+  const v = adminView();
+  if (v.id === 'livre') {   // começa a câmera livre de um ponto bom
+    Object.assign(ADM.free, S2.has(V.phase) ? (V.phase === 'sub' ? { x: -9, y: 4.2, z: 0, yaw: 0, pitch: -0.2 } : { x: 10, y: 6, z: -6, yaw: -0.9, pitch: -0.15 }) : { x: -12, y: 3.5, z: 0, yaw: 0, pitch: -0.15 });
+  }
+}
+function moveFreeCam(dt) {
+  if (!admin || adminView().id !== 'livre') return;
+  const f = ADM.free, sp = (keys.has('shift') ? 16 : 7) * dt;
+  const fx = Math.cos(f.yaw), fz = -Math.sin(f.yaw), rx = Math.sin(f.yaw), rz = Math.cos(f.yaw);
+  if (keys.has('w')) { f.x += fx * sp; f.z += fz * sp; } if (keys.has('s')) { f.x -= fx * sp; f.z -= fz * sp; }
+  if (keys.has('d')) { f.x += rx * sp; f.z += rz * sp; } if (keys.has('a')) { f.x -= rx * sp; f.z -= rz * sp; }
+  if (keys.has(' ')) f.y += sp; if (keys.has('c')) f.y -= sp;
+}
+function admKey(e) {
+  const k = e.key.toLowerCase();
+  if (/^[1-6]$/.test(k)) { setAdminView(+k - 1); return true; }
+  if (k === '[' || k === 'q') { ADM.follow--; return true; }
+  if (k === ']' || k === 'e') { ADM.follow++; return true; }
+  if (k === 'enter' && (V.phase === 'decolagem' || V.phase === 'porta')) { send({ type: 'skipIntro' }); return true; }
+  if (k === 'm') { $('muteBtn').click(); return true; }
+  return false;
+}
+const TEAM_COL = st => (st && STATIONS[st] ? STATIONS[st].cor : '#8C96AB');
+function updateAdminUI() {
+  const ui = $('adminUI');
+  if (!admin || V.phase === 'lobby') { ui.classList.add('hidden'); return; }
+  ui.classList.remove('hidden');
+  const list = admViews(), cur = adminView(), fp = cur.follow;
+  setH($('admCams'), list.map((v, i) => `<button class="${v.id === cur.id ? 'on' : ''}" data-v="${i}"><kbd>${i + 1}</kbd>${v.nome}</button>`).join('') +
+    (cur.id === 'seguir' ? `<div class="admFollow"><button data-f="-1">◀</button><span>${fp ? escapeHtml(fp.name) : '—'}</span><button data-f="1">▶</button></div>` : '') +
+    (cur.id === 'livre' ? '<div class="admHint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> mover · <kbd>Espaço</kbd>/<kbd>C</kbd> subir/descer · arraste o mouse para olhar · <kbd>Shift</kbd> rápido</div>' : ''));
+  // jogadores
+  const ps = snap ? snap.players : [];
+  const status = p => {
+    if (S2.has(V.phase)) return p.inSub ? (p.role === 'defensor' ? 'defensor' : `consertos: ${p.done || 0}`) : 'nadando';
+    if (V.phase !== 'voo') return p.ready ? 'pronto ✓' : '';
+    const z = zoneAt(p.pos || { x: 99, z: 99 });
+    return z ? `${ZONES[z].nome.toLowerCase()}${p.holding ? ' · segurando' : ''}` : 'andando';
+  };
+  setH($('admPlayers'), `<h5>JOGADORES · ${ps.length}</h5>` + ps.map((p, i) => `<div class="ap ${fp && fp.id === p.id && cur.id === 'seguir' ? 'on' : ''}" data-p="${i}"><i style="background:${TEAM_COL(p.stations && p.stations[0])}"></i><b>${escapeHtml(p.name)}</b><span>${status(p)}</span></div>`).join(''));
+  // controles da partida
+  const btns = [];
+  if (V.phase === 'decolagem' || V.phase === 'porta') btns.push(['skipIntro', '⏭ Pular cena']);
+  if (V.phase === 'nado') btns.push(['skipNado', '⏭ Todos para o submarino']);
+  if (V.phase === 'voo' || V.phase === 'vitoria') btns.push(['stage2', '🌊 Ir para a Etapa 2']);
+  btns.push(['restart', '↻ Voltar ao lobby']);
+  setH($('admCtrl'), `<span class="admTag">ADMIN</span>` + btns.map(([a, t]) => `<button data-a="${a}">${t}</button>`).join(''));
+}
+$('adminUI').addEventListener('click', e => {
+  const b = e.target.closest('button,[data-p]'); if (!b) return;
+  if (b.dataset.v != null) setAdminView(+b.dataset.v);
+  if (b.dataset.f != null) ADM.follow += +b.dataset.f;
+  if (b.dataset.p != null) { ADM.follow = +b.dataset.p; setAdminView(admViews().findIndex(v => v.id === 'seguir')); }
+  if (b.dataset.a) { if (b.dataset.a === 'restart' && !confirmRestart()) return; send({ type: b.dataset.a }); }
+});
+let restartAsk = 0;
+function confirmRestart() { const now = performance.now(); if (now - restartAsk < 2500) return true; restartAsk = now; showToast('Clique de novo em "Voltar ao lobby" para confirmar', 'alerta'); return false; }
+// câmeras do admin na Etapa 1
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), qA = new THREE.Quaternion(), eA = new THREE.Euler(0, 0, 0, 'YXZ');
+function renderAdmin1(W, H, dt) {
+  const v = adminView();
+  cabin.root.updateMatrixWorld();
+  if (v.id === 'fora') {
+    extCam.aspect = W / H; extCam.updateProjectionMatrix();
+    const pg = world.plane.group.position, a = T * 0.08;
+    extCam.position.set(pg.x + Math.cos(a) * 55, pg.y + 12, pg.z + Math.sin(a) * 55); extCam.lookAt(pg.x + 3, pg.y, pg.z);
+    renderer.toneMappingExposure = 0.55; renderer.render(world.scene, extCam); return;
+  }
+  fpCam.aspect = W / H; fpCam.updateProjectionMatrix();
+  if (v.pos) { fpCam.position.copy(cabin.root.localToWorld(_a.set(...v.pos))); fpCam.lookAt(cabin.root.localToWorld(_b.set(...v.look))); }
+  else if (v.id === 'livre') {
+    const f = ADM.free; fpCam.position.copy(cabin.root.localToWorld(_a.set(f.x, f.y, f.z)));
+    eA.set(f.pitch, f.yaw - Math.PI / 2, 0); fpCam.quaternion.copy(cabin.root.quaternion).multiply(qA.setFromEuler(eA));
+  } else {
+    const p = v.follow, pos = p ? p.pos : { x: 0, z: 0, yaw: 0, pitch: 0 };
+    fpCam.position.copy(cabin.root.localToWorld(_a.set(pos.x, pos.seated ? 1.12 : 1.65, pos.z)));
+    eA.set(pos.pitch || 0, (pos.yaw || 0) - Math.PI / 2, 0); fpCam.quaternion.copy(cabin.root.quaternion).multiply(qA.setFromEuler(eA));
+  }
+  renderer.toneMappingExposure = 1.0; renderer.render(cabin.scene, fpCam);
+}
+
 // ================= LOOP =================
 const clock = new THREE.Clock();
 let T = 0;
@@ -455,6 +596,7 @@ function frame() {
   if (mode === 'local' && room) { room.step(dt); snap = room.snapshot(); }
   syncView(dt);
   pumpEvents();
+  moveFreeCam(dt); updateAdminUI();
   if (S2.has(V.phase)) {
     updateLobby();
     const W = canvas.clientWidth, H = canvas.clientHeight;
@@ -467,7 +609,8 @@ function frame() {
 
   const players = snap ? snap.players : [];
   world.update(T, dt, { ...V, shake: V.phase === 'voo' && (V.mcasOn || V.shaker) });
-  cabin.update(T, dt, V, players, spectator ? null : myId, myTeams(), V.phase === 'voo' ? zoneAt(P) : null);
+  const viewer = admin ? (adminView().id === 'seguir' && adminView().follow ? adminView().follow.id : null) : spectator ? null : myId;
+  cabin.update(T, dt, V, players, viewer, myTeams(), V.phase === 'voo' ? zoneAt(P) : null);
   audio.update(V, dt);
 
   if (V.phase !== 'lobby') updateHUD(dt);
@@ -477,9 +620,10 @@ function frame() {
   const W = canvas.clientWidth, H = canvas.clientHeight;
   renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
   const firstPerson = (V.phase === 'decolagem' && V.t > 3.5) || V.phase === 'voo' || V.phase === 'vitoria' || (V.phase === 'queda' && V.endT < 0.9);
-  if (firstPerson) { placeFP(W, H); renderer.toneMappingExposure = 1.0; renderer.render(cabin.scene, fpCam); }
+  if (admin && (firstPerson || V.phase === 'decolagem') && V.phase !== 'queda') renderAdmin1(W, H, dt);
+  else if (firstPerson) { placeFP(W, H); renderer.toneMappingExposure = 1.0; renderer.render(cabin.scene, fpCam); }
   else { extCam.aspect = W / H; extCam.updateProjectionMatrix(); placeExtCam(T, dt); renderer.toneMappingExposure = 0.55; renderer.render(world.scene, extCam); }
-  if (!$('hud').classList.contains('hidden') && firstPerson) {
+  if (!$('hud').classList.contains('hidden') && firstPerson && !$('pip').classList.contains('off')) {
     const r = $('pip').getBoundingClientRect();
     const x = r.left, y = H - r.bottom, w = r.width, h = r.height;
     renderer.setScissorTest(true); renderer.setScissor(x, y, w, h); renderer.setViewport(x, y, w, h);

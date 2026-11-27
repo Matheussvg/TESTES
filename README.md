@@ -2,6 +2,12 @@
 
 Jogo em primeira pessoa no navegador para 22+ jogadores ao mesmo tempo, baseado nos acidentes reais do Boeing 737 MAX (Lion Air 610 e Ethiopian 302).
 
+## Modo ADMIN
+No lobby, clique em **★ Criar sala como ADMIN**. O admin não joga e não conta no "Pronto": ele observa e controla a partida.
+- Câmeras (teclas 1 a 6): visão geral, frente, fundo, avião por fora / mar, submarino em baixo e em cima, fundo do mar, **câmera livre** (WASD, Espaço/C, arrastar o mouse) e **olhos de um jogador** (clique no nome na lista ou use ◀ ▶).
+- Botões: pular cena, ir para a Etapa 2, todos para o submarino, voltar ao lobby.
+- A lista à direita mostra o que cada jogador está fazendo.
+
 ## Como rodar na sala
 1. Instale o Node.js 18+ no PC do professor (ou no seu).
 2. Nesta pasta:
@@ -26,7 +32,7 @@ Para jogar pela internet, publique no Render (Web Service, build `npm install &&
 | SENSORES | 1º apertar E no painel dos sensores e **digitar o valor do sensor que está mentindo** (o telão mostra os dois) · 2º no RÁDIO, **digitar MAYDAY MAYDAY MAYDAY** |
 | COMPENSADOR | Segurar E no MANCHE. A força acaba (~8 s) e a equipe precisa **revezar** |
 | MANETES | Apertar E e acertar uma **sequência de 8 setas** (errou, volta do começo) |
-| CHAVES DE CORTE | Cada chave tem um código de 4 números que **só aparece no painel da OUTRA chave**. Os dois trocam os códigos, destravam e **seguram as 2 juntas** por 3 s |
+| CHAVES DE CORTE | Uma **dupla fixa** (o jogo escolhe 2 pessoas). As 2 chaves ficam lado a lado no PAINEL DAS CHAVES. O código de cada um aparece **só na tela do parceiro**, então eles falam o código um para o outro, destravam e **seguram E juntos** por 3 s. Só avança com os dois dentro do círculo |
 | RODA MANUAL | Depois do corte, todos **alternam Q e E** bem rápido até o nariz voltar ao verde |
 
 O avião sempre perde altura e a tela mostra "mar em ~XX s". Uma turma organizada vence em 1 a 1,5 minuto. Se demorar mais que isso, o avião cai no mar e o jogo leva para a Etapa 2.

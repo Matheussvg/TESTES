@@ -8,11 +8,11 @@ export const STATIONS = {
   sensores:    { nome: 'SENSORES',        cor: '#38C6FF', missao: 'Achem o sensor com defeito e avisem a torre', acao: '1º digite o valor do sensor ERRADO · 2º mande o MAYDAY no RÁDIO' },
   compensador: { nome: 'COMPENSADOR',     cor: '#FF8A2B', missao: 'Segurem o nariz do avião para cima', acao: 'Segure E no MANCHE · quando cansar, revezem' },
   manete:      { nome: 'MANETES',         cor: '#FFD23F', missao: 'Reduzam a potência dos motores', acao: 'Aperte E nas MANETES e acerte a sequência de setas' },
-  corte:       { nome: 'CHAVES DE CORTE', cor: '#FF5FA2', missao: 'Desliguem o sistema MCAS', acao: 'Digitem os códigos (cada um está na OUTRA chave) e segurem as 2 juntas' },
+  corte:       { nome: 'CHAVES DE CORTE', cor: '#FF5FA2', missao: 'Desliguem o sistema MCAS', acao: 'Em dupla: cada um digita o código que o PARCEIRO lê para ele, e os dois seguram juntos' },
   roda:        { nome: 'RODA MANUAL',     cor: '#3DDC84', missao: 'Girem a roda até o nariz voltar ao normal', acao: 'No círculo da RODA, alterne Q e E bem rápido' },
 };
 export const ORDER = ['sensores', 'compensador', 'manete', 'corte', 'roda'];
-const WEIGHTS = { sensores: 3, compensador: 6, manete: 3, corte: 4, roda: 6 };
+const WEIGHTS = { sensores: 3, compensador: 7, manete: 3, corte: 2, roda: 7 };
 
 export const TUNING = {
   startAlt: 4700,
@@ -30,6 +30,7 @@ export class Room {
     this.code = code;
     this.training = training;
     this.players = new Map();
+    this.admins = new Set();     // admins observam e controlam a partida, mas não jogam
     this.events = [];
     this.evId = 0;
     this.hostId = null;
@@ -44,7 +45,7 @@ export class Room {
       mcasOn: false, mcasTimer: TUNING.mcasFirst, mcasCycle: 0, mcasStrength: 1, penalty: 0,
       diagnosed: false, diagWrong: 0, diagLock: 0,
       maneteProg: 0, maneteDone: false,
-      cutProg: [0, 0], switches: [false, false], cutout: false, bothHeld: false,
+      cutProg: [0, 0], switches: [false, false], cutout: false, bothHeld: false, cutPair: [null, null], pairIn: [false, false],
       radioProg: 0, radioDone: false, unlocked: [false, false],
       cutCodes: [1000 + Math.floor(Math.random() * 9000), 1000 + Math.floor(Math.random() * 9000)].map(String),
       wheelAngle: 0, wheelEff: 0.15, cranks: 0, greenTime: 0, minAlt: TUNING.startAlt,
@@ -75,6 +76,11 @@ export class Room {
     if (this.hostId === id) { const next = this.players.values().next().value; this.hostId = next ? next.id : null; }
     if (p) this.event(`${p.name} saiu`, 'info');
     if (this.s.turrets) this.s.turrets.forEach(t => { if (t.pid === id) t.pid = null; });
+    if (this.s.cutPair && this.s.cutPair.includes(id) && this.players.size && this.s.phase === 'voo') {
+      this.s.cutPair = this.s.cutPair.map(x => x === id ? null : x); this.setupPair();
+      const np = this.s.cutPair.map(x => this.players.get(x)).filter(Boolean).map(x => x.name);
+      this.event(`Nova dupla das CHAVES: ${[...new Set(np)].join(' e ')}`, 'alerta');
+    }
     if (!this.players.size) this.reset();
   }
   freeSeat() { const used = new Set([...this.players.values()].map(p => p.seat)); let i = 0; while (used.has(i)) i++; return i; }
@@ -83,22 +89,39 @@ export class Room {
     const hs = [...this.players.values()];
     const n = hs.length;
     hs.forEach(p => { p.stations = []; });
+    this.s.cutPair = [null, null];
     if (!n) return;
     if (n < ORDER.length) { ORDER.forEach((s, i) => hs[i % n].stations.push(s)); return; }
-    const ideal = ORDER.map(s => n * WEIGHTS[s] / 22);
-    const q = ideal.map(v => Math.max(1, Math.floor(v)));
+    const ideal = ORDER.map(s => s === 'corte' ? 2 : (n - 2) * WEIGHTS[s] / 20);
+    const q = ideal.map((v, i) => ORDER[i] === 'corte' ? 2 : Math.max(1, Math.floor(v)));
     while (q.reduce((a, b) => a + b, 0) < n) { let b = 0, bv = -1e9; ideal.forEach((v, i) => { if (v - q[i] > bv) { bv = v - q[i]; b = i; } }); q[b]++; }
-    while (q.reduce((a, b) => a + b, 0) > n) { let b = -1, bv = 1e9; ideal.forEach((v, i) => { if (q[i] > 1 && v - q[i] < bv) { bv = v - q[i]; b = i; } }); q[b]--; }
+    while (q.reduce((a, b) => a + b, 0) > n) { let b = -1, bv = 1e9; ideal.forEach((v, i) => { if (q[i] > 1 && ORDER[i] !== 'corte' && v - q[i] < bv) { bv = v - q[i]; b = i; } }); if (b < 0) break; q[b]--; }
     const tokens = []; ORDER.forEach((s, i) => { for (let k = 0; k < q[i]; k++) tokens.push(s); });
     for (let i = tokens.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [tokens[i], tokens[j]] = [tokens[j], tokens[i]]; }
     hs.forEach((p, i) => p.stations.push(tokens[i]));
+  }
+  // dupla das chaves: exatamente 2 pessoas diferentes (no treino, a mesma pessoa faz as duas)
+  setupPair() {
+    const s = this.s, hs = [...this.players.values()];
+    if (!hs.length) { s.cutPair = [null, null]; return; }
+    const keep = s.cutPair.filter(id => id && this.players.has(id));
+    const pool = [...hs.filter(p => p.stations.includes('corte') && !keep.includes(p.id)), ...hs.filter(p => !p.stations.includes('corte') && !keep.includes(p.id))];
+    const pair = [...new Set(keep)];
+    while (pair.length < 2 && pool.length) pair.push(pool.shift().id);
+    if (pair.length === 1) pair.push(pair[0]);
+    s.cutPair = pair;
+    for (const id of pair) { const p = this.players.get(id); if (p && !p.stations.includes('corte')) p.stations.push('corte'); }
+    for (const p of hs) if (!pair.includes(p.id) && p.stations.includes('corte')) {
+      p.stations = p.stations.filter(x => x !== 'corte'); if (!p.stations.length) p.stations.push('compensador');
+    }
   }
   assignLate(p) {
     const count = {}; ORDER.forEach(s => count[s] = 0);
     for (const q of this.players.values()) q.stations.forEach(s => count[s]++);
     let best = 'roda', bv = 1e9;
-    ORDER.forEach(s => { const v = count[s] / WEIGHTS[s]; if (v < bv) { bv = v; best = s; } });
+    ORDER.forEach(s => { if (s === 'corte') return; const v = count[s] / WEIGHTS[s]; if (v < bv) { bv = v; best = s; } });
     p.stations = [best];
+    if (this.s.cutPair.some(id => !id || !this.players.has(id)) || this.s.cutPair[0] === this.s.cutPair[1]) this.setupPair();
   }
 
   event(text, kind = 'info') { this.events.push({ id: ++this.evId, text, kind }); if (this.events.length > 8) this.events.shift(); }
@@ -109,7 +132,7 @@ export class Room {
   act(pid, a) {
     const p = this.players.get(pid);
     if (!p || !a) return;
-    const s = this.s, host = pid === this.hostId;
+    const s = this.s, host = pid === this.hostId && this.admins.size === 0;
     switch (a.type) {
       case 'start': if (host && s.phase === 'lobby') this.start(); return;
       case 'ready': if (s.phase === 'lobby') { p.ready = !!a.on; this.event(`${p.name} ${p.ready ? 'está pronto ✓' : 'não está mais pronto'}`, 'info'); } return;
@@ -140,10 +163,13 @@ export class Room {
       if (String(a.text || '').toUpperCase().replace(/[^A-Z]/g, '') === 'MAYDAYMAYDAYMAYDAY') { s.radioDone = true; this.event('MAYDAY enviado! A torre de controle foi avisada.', 'bom'); }
       return;
     }
-    if (a.type === 'unlock' && (zone === 'cut0' || zone === 'cut1') && this.can(p, 'corte') && s.diagnosed) {
-      const i = +zone.slice(-1);
-      if (String(a.code || '').trim() === s.cutCodes[i]) { if (!s.unlocked[i]) { s.unlocked[i] = true; this.event(`CHAVE ${i + 1} destravada!${s.unlocked[1 - i] ? ' Agora segurem as duas juntas!' : ''}`, 'bom'); } }
-      else this.event(`Código errado na CHAVE ${i + 1}!`, 'ruim');
+    if (a.type === 'unlock' && zone === 'chaves' && s.diagnosed) {
+      const solo = s.cutPair[0] === s.cutPair[1];
+      let i = s.cutPair.indexOf(p.id);
+      if (i < 0) return;
+      if (solo) i = s.unlocked[0] ? 1 : 0;
+      if (String(a.code || '').trim() === s.cutCodes[i]) { if (!s.unlocked[i]) { s.unlocked[i] = true; this.event(`${p.name} destravou a CHAVE ${i + 1}!${s.unlocked[1 - i] ? ' Agora segurem as duas juntas!' : ''}`, 'bom'); } }
+      else this.event(`Código errado na CHAVE ${i + 1} (${p.name})!`, 'ruim');
       return;
     }
     if (a.type === 'diagnose' && (zone === 'diagL' || zone === 'diagR') && this.can(p, 'sensores') && !s.diagnosed && s.diagLock <= 0) {
@@ -170,6 +196,7 @@ export class Room {
     for (const p of this.players.values()) p.ready = false;
     this.reset();
     this.assignStations();
+    this.setupPair();
     this.events = [];
     this.s.phase = 'decolagem'; this.s.t = 0;
     this.event('Bem-vindos ao voo HZ 737. Tudo tranquilo... por enquanto.', 'info');
@@ -251,7 +278,10 @@ export class Room {
     s.throttle += ((s.maneteDone ? 62 : 94) - s.throttle) * Math.min(1, dt * 2);
 
     // CHAVES DE CORTE: as duas precisam ser seguradas AO MESMO TEMPO (liberadas após o diagnóstico)
-    s.bothHeld = this.training ? !!(counts.cut0 || counts.cut1) : !!(counts.cut0 && counts.cut1);   // no treino, uma pessoa basta
+    // a dupla precisa estar JUNTA no painel e segurando ao mesmo tempo
+    const pp = s.cutPair.map(id => this.players.get(id));
+    s.pairIn = pp.map(p => !!p && zoneAt(p.pos) === 'chaves');
+    s.bothHeld = pp.every(p => p && p.holding && zoneAt(p.pos) === 'chaves');
     if (s.diagnosed && !s.cutout && s.unlocked[0] && s.unlocked[1]) {
       const p0 = s.cutProg[0];
       if (s.bothHeld) { s.cutProg[0] += dt; s.cutProg[1] = s.cutProg[0]; }
@@ -292,6 +322,19 @@ export class Room {
     if (!s.maneteDone) return { titulo: 'A potência continuou alta demais.', caso: 'Como no Ethiopian 302: com o avião rápido demais, a roda manual ficou pesada e quase impossível de girar.' };
     if (!s.radioDone) return { titulo: 'Ninguém avisou a torre de controle pelo rádio.', caso: 'Em uma emergência, comunicar o problema faz parte do tratamento do risco: sem o MAYDAY, ninguém em terra pode ajudar.' };
     return { titulo: 'Faltou tempo para girar a roda.', caso: 'Cada segundo conta: quanto antes o risco é tratado, maior a chance de salvar o voo.' };
+  }
+
+  // ================= ADMIN =================
+  adminAct(a) {
+    const s = this.s;
+    if (!a) return;
+    switch (a.type) {
+      case 'start': if (s.phase === 'lobby' && this.players.size) this.start(); break;
+      case 'skipIntro': if (s.phase === 'decolagem' || s.phase === 'porta') s.t = 999; break;
+      case 'stage2': if (['lobby', 'voo', 'vitoria'].includes(s.phase) && this.players.size) { if (s.phase === 'lobby') this.assignStations(); this.startStage2(); } break;
+      case 'skipNado': if (s.phase === 'nado') this.enterSub(); break;
+      case 'restart': if (s.phase !== 'lobby') { this.reset(); for (const q of this.players.values()) q.ready = false; } break;
+    }
   }
 
   // ================= ETAPA 2 =================
@@ -405,7 +448,7 @@ export class Room {
 
   snapshot() {
     return {
-      s: this.s, hostId: this.hostId,
+      s: this.s, hostId: this.admins.size ? null : this.hostId, admin: this.admins.size > 0,
       players: [...this.players.values()].map(p => ({ id: p.id, name: p.name, ready: !!p.ready, seat: p.seat, stations: p.stations, holding: p.holding, act: p.act, look: p.look, pos: p.pos, stamina: Math.round(p.stamina || 0), tired: !!p.tired,
         inSub: p.inSub, mission: p.mission, role: p.role, done: p.done })),
       events: this.events,

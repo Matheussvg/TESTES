@@ -182,18 +182,17 @@ export function createPlay2(ctx) {
     zb.classList.add('hidden'); th.classList.add('hidden');
     $('cross').classList.toggle('hidden', !(ph === 'nado' || ph === 'sub') || spect || turret >= 0);
     $('lockMsg').classList.toggle('hidden', ctx.locked() || spect || !!mini || !!reload || turret >= 0 || !(ph === 'nado' || ph === 'sub') || ctx.dragging() || (V.nadoT || 0) > 15 || (V.t2 || 0) > 10);
-    if (ph === 'porta') { goalT.textContent = 'A porta está abrindo…'; goalT.style.color = '#FF8A2B'; goalS.textContent = ''; mi.classList.add('hidden'); box.classList.add('hidden'); setT('s2OverT', `Nado começa em ${Math.max(0, Math.ceil(7 - V.t))}s${ctx.isHost() ? ' · Enter para pular' : ''}`); return; }
+    if (ph === 'porta') { goalT.textContent = 'A porta está abrindo…'; goalT.style.color = '#FF8A2B'; goalS.textContent = ''; ctx.task(null); box.classList.add('hidden'); setT('s2OverT', `Nado começa em ${Math.max(0, Math.ceil(7 - V.t))}s${ctx.isHost() ? ' · Enter para pular' : ''}`); return; }
     if (ph === 'nado') {
       box.classList.add('hidden');
       setT('goalT', p && p.inSub ? 'Você está no submarino! Esperando os outros…' : 'NADEM ATÉ O SUBMARINO! Sigam a luz verde');
       goalT.style.color = '#3DDC84';
       setT('goalS', `${V.inside || 0} de ${V.total || 0} no submarino · fecha em ${Math.max(0, Math.ceil(75 - (V.nadoT || 0)))}s`); goalS.style.color = '#FFD23F';
       if (p && !p.inSub && !spect) {
-        mi.classList.remove('hidden');
         const dx = SEA.sub.x - P.x, dz = SEA.sub.z - P.z, d = Math.hypot(dx, dz), ang = Math.atan2(-dz, dx) - P.yaw;
-        setH(mi, `<span class="badge" style="background:#3DDC84">NADAR</span><div class="act">Entre no círculo verde em volta do submarino</div>
-          <div class="go"><div class="arrow" style="--c:#3DDC84;transform:rotate(${-ang}rad)">▲</div><div><b>SUBMARINO</b><div class="hint">${d.toFixed(0)} m · <kbd>Shift</kbd> nada mais rápido</div></div></div>`);
-      } else mi.classList.add('hidden');
+        ctx.task({ color: '#3DDC84', tag: 'NADAR', arrow: -ang, title: `SUBMARINO · ${d.toFixed(0)} m`, sub: 'Entre no círculo verde em volta dele · <b>Shift</b> nada mais rápido' });
+      } else if (p && p.inSub) ctx.task({ color: '#3DDC84', tag: 'SUBMARINO', title: 'Você entrou! ✓', sub: 'Esperando o resto da turma…' });
+      else ctx.task(null);
       return;
     }
     if (ph === 'sub') {
@@ -205,45 +204,50 @@ export function createPlay2(ctx) {
       const pr = Math.min(1, (V.repairs || 0) / (V.repairTarget || 1));
       setT('goalT', `CONSERTEM O SUBMARINO: ${V.repairs || 0} de ${V.repairTarget || 0}`); goalT.style.color = '#38C6FF';
       setH(goalS, `<div class="pbar"><i style="width:${pr * 100}%"></i></div>`);
-      if (spect || !p) { mi.classList.add('hidden'); return; }
-      mi.classList.remove('hidden');
+      if (spect || !p) { ctx.task(null); return; }
       if (turret >= 0) {
-        mi.classList.add('hidden');
+        ctx.task(null);
         th.classList.remove('hidden');
         const tu = V.turrets[turret];
         const ammo = Array.from({ length: 3 }, (_, i) => `<span class="${i < tu.ammo ? 'on' : ''}"></span>`).join('');
         setH($('turretInfo'), `<b>${TURRETS[turret].nome}</b><div class="ammo">${ammo}</div>${tu.ammo ? '<div class="hint">clique ou <kbd>Espaço</kbd> atira · mire nos bichos</div>' : '<div class="warn">SEM MÍSSEIS! Aperte <kbd>E</kbd> e digite <b>recarregar</b></div>'}<div class="hint"><kbd>E</kbd> recarregar · <kbd>Q</kbd> sair da torreta</div>`);
         return;
       }
-      let target = null, title = '', act = '';
-      if (knockT > 0) { setH(mi, `<span class="badge" style="background:#FF4D4D">GOLPE!</span><div class="act">O submarino foi atingido! Levantando…</div>`); }
-      if (p.role === 'defensor') {
+      if (mini) { ctx.task(null); return; }
+      if (knockT > 0) { ctx.task({ color: '#FF4D4D', tag: 'GOLPE!', icon: '!', title: 'O submarino foi atingido!', sub: 'Levantando… 3 consertos foram perdidos' }); return; }
+      const isDef = p.role === 'defensor';
+      const tag = isDef ? 'DEFENSOR' : p.role === 'ambos' ? 'TREINO · CONSERTO + TORRETA' : `CONSERTO · ${p.done || 0} feitos`;
+      // dentro de uma estação
+      const st = stationAt(P), ti = turretAt(P);
+      if (ti >= 0) {
+        const tu = V.turrets[ti], busy = tu.pid && tu.pid !== ctx.myId();
+        ctx.task({ color: '#FF4D4D', tag: TURRETS[ti].nome, key: busy ? null : 'E', icon: busy ? '✕' : null, dim: busy, title: busy ? 'Torreta ocupada' : 'Assumir a torreta', sub: 'Mire no megalodon e na orca: cada míssil tira 10 de vida' });
+        return;
+      }
+      if (st) {
+        const r = REPAIRS.find(x => x.id === st), mine = p.mission && p.mission.station === st;
+        ctx.task(mine ? { color: '#FFD23F', tag: r.nome, key: 'E', title: `Consertar ${r.nome}`, sub: r.tipo === 'codigo' ? 'Você vai digitar um código' : 'Você vai apertar uma sequência de setas' }
+          : { color: '#5b6680', tag: r.nome, icon: '✕', dim: true, title: 'Não é a sua missão agora', sub: 'Siga a seta para a sua estação' });
+        return;
+      }
+      // a caminho
+      let target = null, nome = '', sub = '';
+      if (isDef) {
         const free = TURRETS.map((t, i) => i).filter(i => !V.turrets[i].pid || V.turrets[i].pid === ctx.myId());
         const i = free.length ? free.sort((a, b) => Math.hypot(P.x - TURRETS[a].x, P.z - TURRETS[a].z) - Math.hypot(P.x - TURRETS[b].x, P.z - TURRETS[b].z))[0] : 0;
-        target = TURRETS[i]; title = 'DEFENSOR'; act = `Vá até a ${TURRETS[i].nome} (círculo vermelho), aperte E e atire no megalodon e na orca`;
+        target = TURRETS[i]; nome = TURRETS[i].nome; sub = 'Defenda o submarino: atire no megalodon e na orca';
       } else if (p.mission) {
         const r = REPAIRS.find(x => x.id === p.mission.station);
-        target = r; title = p.role === 'ambos' ? 'TREINO · CONSERTO + TORRETA' : 'CONSERTO';
-        act = `Vá até <b style="color:#FFD23F">${r.nome}</b> e aperte E (${r.tipo === 'codigo' ? 'digitar código' : 'sequência de setas'})`;
+        target = r; nome = r.nome; sub = r.tipo === 'codigo' ? 'Conserto: digitar um código' : 'Conserto: sequência de setas';
       }
-      if (target) {
-        const tl = target.y ?? UP, ml = levelOf(P);
-        let stairs = false;
-        if (tl !== ml) { const sTo = STAIRS[ml]; act += `<br><span style="color:#FFD23F">→ fica no andar de ${tl > 0 ? 'CIMA' : 'BAIXO'}: ${tl > ml ? 'suba' : 'desça'} a escada</span>`; target = { ...sTo }; stairs = true; }
-        const dx = target.x - P.x, dz = target.z - P.z, d = Math.hypot(dx, dz), ang = Math.atan2(-dz, dx) - P.yaw, here = d < 1.2;
-        setH(mi, `<span class="badge" style="background:${p.role === 'defensor' ? '#FF4D4D' : '#38C6FF'}">${title}</span><div class="act">${act}</div>
-          <div class="go"><div class="arrow" style="--c:#FFD23F;transform:rotate(${here ? 0 : -ang}rad)">${here ? '✓' : '▲'}</div><div><b>${here ? (stairs ? 'Ande pela escada' : 'Aperte E') : target.nome}</b><div class="hint">${here ? (stairs ? 'siga reto pelos degraus' : 'você está no lugar certo') : `${d.toFixed(0)} m`} · consertos feitos: ${p.done || 0}</div></div></div>`);
-      }
-      // aviso da zona
-      const st = stationAt(P), ti = turretAt(P);
-      if (!mini && (st || ti >= 0)) {
-        zb.classList.remove('hidden');
-        if (ti >= 0) { const tu = V.turrets[ti]; zb.style.setProperty('--c', '#FF4D4D'); setH(zb, `<b>${tu.pid && tu.pid !== ctx.myId() ? `${TURRETS[ti].nome} ocupada` : `[E] Assumir a ${TURRETS[ti].nome}`}</b><span>defenda o submarino com mísseis</span>`); }
-        else { const r = REPAIRS.find(x => x.id === st), mine = p.mission && p.mission.station === st; zb.style.setProperty('--c', mine ? '#FFD23F' : '#5b6680'); setH(zb, `<b>${mine ? `[E] Consertar ${r.nome}` : r.nome}</b><span>${mine ? (r.tipo === 'codigo' ? 'você vai digitar um código' : 'você vai apertar uma sequência de setas') : 'não é a sua missão agora'}</span>`); }
-      }
+      if (!target) { ctx.task(null); return; }
+      const tl = target.y ?? UP, ml = levelOf(P);
+      if (tl !== ml) { sub = `Fica no andar de ${tl > 0 ? 'CIMA' : 'BAIXO'}: ${tl > ml ? 'suba' : 'desça'} a escada`; target = STAIRS[ml]; nome = `${nome} → ESCADA`; }
+      const dx = target.x - P.x, dz = target.z - P.z, d = Math.hypot(dx, dz);
+      ctx.task({ color: isDef ? '#FF4D4D' : '#FFD23F', tag, arrow: -(Math.atan2(-dz, dx) - P.yaw), title: `${nome} · ${d.toFixed(0)} m`, sub });
       return;
     }
-    box.classList.add('hidden'); mi.classList.add('hidden');
+    box.classList.add('hidden'); ctx.task(null);
     setT('goalT', ph === 'salvos' ? 'VOCÊS SOBREVIVERAM!' : 'O SUBMARINO AFUNDOU…'); goalT.style.color = ph === 'salvos' ? '#FF8A2B' : '#FF4D4D'; setT('goalS', '');
   }
 
@@ -265,8 +269,47 @@ export function createPlay2(ctx) {
 
   // ---------- render ----------
   const _v = new THREE.Vector3();
+  // ---------- câmeras do ADMIN ----------
+  function renderAdmin(t, dt, W, H) {
+    const v = ctx.adminView(), ph = V.phase, players = ctx.snap() ? ctx.snap().players : [];
+    const viewer = v.id === 'seguir' && v.follow ? v.follow.id : null;
+    const fp = v.follow;
+    let scene = 'mar';
+    if (v.id === 'baixo' || v.id === 'cima') scene = 'sub';
+    else if (v.id === 'fundo') scene = 'fundo';
+    else if (v.id === 'livre') scene = ph === 'sub' ? 'sub' : 'mar';
+    else if (v.id === 'seguir') scene = fp && fp.inSub ? 'sub' : 'mar';
+    if (scene === 'mar') {
+      surface.update(t, dt, V, players, viewer);
+      if (v.id === 'livre') { cam.position.set(v.free.x, Math.max(0.3, v.free.y), v.free.z); eL.set(v.free.pitch, v.free.yaw - Math.PI / 2, 0); cam.quaternion.setFromEuler(eL); }
+      else if (v.id === 'seguir' && fp) { cam.position.set(fp.pos.x, 0.5, fp.pos.z); eL.set(fp.pos.pitch || 0, (fp.pos.yaw || 0) - Math.PI / 2, 0); cam.quaternion.setFromEuler(eL); }
+      else { cam.position.set(SEA.door.x - 25, 32, SEA.door.z + 30); cam.lookAt((SEA.door.x + SEA.sub.x) / 2, 0, (SEA.door.z + SEA.sub.z) / 2); }
+      renderer.toneMappingExposure = 0.6; renderer.render(surface.scene, cam); return;
+    }
+    if (scene === 'fundo') {
+      under.update(t, dt, V);
+      const a = t * 0.1; cam.position.set(Math.cos(a) * 36, 7, Math.sin(a) * 36); cam.lookAt(0, 0, 0);
+      renderer.toneMappingExposure = 1.0; renderer.render(under.scene, cam); return;
+    }
+    inside.update(t, dt, V, players, viewer, null);
+    inside.root.updateMatrixWorld();
+    if (v.id === 'baixo' || v.id === 'cima') {
+      const y = v.id === 'cima' ? UP : 0;
+      cam.position.copy(inside.root.localToWorld(_v.set(-11.6, y + 2.5, 2.4)));
+      cam.lookAt(inside.root.localToWorld(new THREE.Vector3(12, y + 0.6, -0.8)));
+    } else if (v.id === 'livre') {
+      cam.position.copy(inside.root.localToWorld(_v.set(v.free.x, v.free.y, v.free.z)));
+      eL.set(v.free.pitch, v.free.yaw - Math.PI / 2, 0); cam.quaternion.setFromEuler(eL);
+    } else if (fp) {
+      cam.position.copy(inside.root.localToWorld(_v.set(fp.pos.x, (fp.pos.y || 0) + 1.65, fp.pos.z)));
+      eL.set(fp.pos.pitch || 0, (fp.pos.yaw || 0) - Math.PI / 2, 0); cam.quaternion.setFromEuler(eL);
+    }
+    renderer.toneMappingExposure = 1.0; renderer.render(inside.scene, cam);
+  }
+
   function render(t, dt, W, H) {
     cam.aspect = W / H; cam.fov = 75; cam.updateProjectionMatrix();
+    if (ctx.admin() && (V.phase === 'nado' || V.phase === 'sub')) return renderAdmin(t, dt, W, H);
     const p = me(), ph = V.phase, spect = ctx.spectator();
     shake = Math.max(0, shake - dt);
     const players = ctx.snap() ? ctx.snap().players : [];

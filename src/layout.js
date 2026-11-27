@@ -14,8 +14,7 @@ export const ZONES = {
   manche:   { x: 5.5, z: -2.6, r: 2.4, team: 'compensador', nome: 'MANCHE' },
   manete:   { x: 5.5, z: 2.8, r: 1.9, team: 'manete', nome: 'MANETES' },
   radio:    { x: 0.5, z: 2.9, r: 1.7, team: 'sensores', nome: 'RÁDIO' },
-  cut0:     { x: -2.5, z: -2.8, r: 1.7, team: 'corte', nome: 'CHAVE 1' },
-  cut1:     { x: -7.5, z: 2.8, r: 1.7, team: 'corte', nome: 'CHAVE 2' },
+  chaves:   { x: -4.5, z: -2.4, r: 2.1, team: 'corte', nome: 'PAINEL DAS CHAVES' },   // as 2 chaves lado a lado: a dupla trabalha junta
   roda:     { x: -12.2, z: 0, r: 3.4, team: 'roda', nome: 'RODA MANUAL' },
 };
 

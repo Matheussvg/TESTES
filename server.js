@@ -20,16 +20,18 @@ function getRoom(code) {
 }
 
 io.on('connection', sock => {
-  let room = null, pid = null;
-  sock.on('join', ({ name, sala, telao } = {}) => {
+  let room = null, pid = null, admin = false;
+  sock.on('join', ({ name, sala, telao, admin: adm } = {}) => {
     if (room) return;
     room = getRoom(sala);
     sock.join(room.code);
-    if (!telao) pid = room.addPlayer(sock.id, name);
-    sock.emit('welcome', { id: pid, sala: room.code });
+    if (adm) { admin = true; room.admins.add(sock.id); }
+    else if (!telao) pid = room.addPlayer(sock.id, name);
+    sock.emit('welcome', { id: pid, sala: room.code, admin });
   });
-  sock.on('act', a => { if (room && pid) room.act(pid, a); });
+  sock.on('act', a => { if (!room) return; if (pid) room.act(pid, a); else if (admin) room.adminAct(a); });
   sock.on('disconnect', () => {
+    if (room && admin) room.admins.delete(sock.id);
     if (room && pid) room.removePlayer(pid);
     if (room && room.players.size === 0 && io.sockets.adapter.rooms.get(room.code) == null) rooms.delete(room.code);
   });
