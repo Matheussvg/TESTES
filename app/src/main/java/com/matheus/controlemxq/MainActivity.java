@@ -14,6 +14,8 @@ import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.RouteInfo;
+import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -35,9 +37,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.matheus.controlemxq.net.NetScanner;
+
 import java.net.Inet4Address;
-import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -45,9 +47,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public final class MainActivity extends Activity implements Tv.Listener {
 
@@ -62,7 +61,8 @@ public final class MainActivity extends Activity implements Tv.Listener {
     private TextView connectStatus, phoneInfo;
     private TextView scanButton;
     private LinearLayout foundList;
-    private ExecutorService scanPool;
+    private NetScanner scanner;
+    private TextView noRemoteBody;
 
     // tela do controle
     private View remoteScreen;
@@ -130,7 +130,7 @@ public final class MainActivity extends Activity implements Tv.Listener {
     protected void onDestroy() {
         super.onDestroy();
         tv.setListener(null);
-        if (scanPool != null) scanPool.shutdownNow();
+        if (scanner != null) scanner.cancel();
     }
 
     @Override
@@ -202,16 +202,7 @@ public final class MainActivity extends Activity implements Tv.Listener {
         col.addView(Ui.label(this, "Controle MXQ", 30, Ui.TEXT, true));
         col.addView(Ui.label(this, "Controle a sua TV box pelo Wi-Fi", 15, Ui.MUTED, false));
 
-        LinearLayout step1 = card(col, "1 · Na TV box (só na primeira vez)");
-        TextView how = Ui.label(this,
-                "• Abra Configurações → Sobre (ou \"Sobre o dispositivo\") e clique 7 vezes em \"Número da versão\" / \"Build\".\n"
-                        + "• Volte e entre em Opções do desenvolvedor → ative \"Depuração USB\" (em algumas MXQ aparece como \"Depuração ADB\", \"ADB debugging\" ou \"Depuração pela rede\").\n"
-                        + "• Deixe o celular e a TV box no mesmo Wi-Fi (ou a box no cabo do mesmo roteador).",
-                14, Ui.TEXT, false);
-        how.setLineSpacing(0, 1.25f);
-        step1.addView(how);
-
-        LinearLayout step2 = card(col, "2 · Conectar");
+        LinearLayout step2 = card(col, "Encontrar a TV no Wi-Fi");
         phoneInfo = Ui.label(this, "", 13, Ui.MUTED, false);
         step2.addView(phoneInfo);
 
@@ -233,9 +224,10 @@ public final class MainActivity extends Activity implements Tv.Listener {
 
         TextView connect = Ui.button(this, "Conectar", Ui.ACCENT);
         connect.setOnClickListener(v -> connectTyped());
+        connect.setBackground(Ui.ripple(Ui.shape(Ui.CARD_HI, dp(16))));
         step2.addView(connect, Ui.matchWrap(this, 10));
 
-        scanButton = Ui.button(this, "Procurar a TV na rede", Ui.CARD_HI);
+        scanButton = Ui.button(this, "Procurar a TV no Wi-Fi", Ui.ACCENT);
         scanButton.setOnClickListener(v -> scan());
         step2.addView(scanButton, Ui.matchWrap(this, 10));
 
@@ -244,6 +236,17 @@ public final class MainActivity extends Activity implements Tv.Listener {
 
         connectStatus = Ui.label(this, "", 14, Ui.MUTED, true);
         step2.addView(connectStatus, Ui.matchWrap(this, 10));
+
+        buildNoRemoteHelp(col);
+
+        LinearLayout step1 = card(col, "Com o controle original: ativar o ADB");
+        TextView how = Ui.label(this,
+                "• Abra Configurações → Sobre (ou \"Sobre o dispositivo\") e clique 7 vezes em \"Número da versão\" / \"Build\".\n"
+                        + "• Volte e entre em Opções do desenvolvedor → ative \"Depuração USB\" (em algumas MXQ aparece como \"Depuração ADB\", \"ADB debugging\" ou \"Depuração pela rede\").\n"
+                        + "• Deixe o celular e a TV box no mesmo Wi-Fi (ou a box no cabo do mesmo roteador).",
+                14, Ui.TEXT, false);
+        how.setLineSpacing(0, 1.25f);
+        step1.addView(how);
 
         TextView tip = Ui.label(this,
                 "Na primeira conexão a TV mostra \"Permitir depuração?\". Use o controle original para marcar "
@@ -306,7 +309,7 @@ public final class MainActivity extends Activity implements Tv.Listener {
         phoneInfo.setText(ip == null ? "Celular sem Wi-Fi: conecte no mesmo Wi-Fi da TV." : "Seu celular: " + ip);
     }
 
-    /** Varre o /24 do celular procurando a porta 5555 (ADB) aberta. */
+    /** Procura todos os aparelhos do Wi-Fi e destaca a TV box (ADB, DLNA, MAC da etiqueta). */
     private void scan() {
         updatePhoneInfo();
         final String me = phoneIp();
@@ -315,58 +318,151 @@ public final class MainActivity extends Activity implements Tv.Listener {
             connectStatus.setTextColor(Ui.WARN);
             return;
         }
-        if (scanPool != null) scanPool.shutdownNow();
-        scanPool = Executors.newFixedThreadPool(48);
+        if (scanner != null) scanner.cancel();
+        final NetScanner sc = new NetScanner(me, gatewayIp());
+        scanner = sc;
         foundList.removeAllViews();
         scanButton.setText("Procurando…");
         scanButton.setEnabled(false);
         connectStatus.setText("");
-        final String prefix = me.substring(0, me.lastIndexOf('.') + 1);
-        final AtomicInteger left = new AtomicInteger(254);
-        final AtomicInteger found = new AtomicInteger(0);
-        final ExecutorService pool = scanPool;
-        for (int i = 1; i <= 254; i++) {
-            final String ip = prefix + i;
-            pool.execute(() -> {
-                boolean open = false;
-                if (!ip.equals(me)) {
-                    Socket s = new Socket();
-                    try {
-                        s.connect(new InetSocketAddress(ip, Tv.PORT), 450);
-                        open = true;
-                    } catch (Exception ignored) {
-                    } finally {
-                        try { s.close(); } catch (Exception ignored) { }
+        final WifiManager.MulticastLock lock = multicastLock();
+        new Thread(() -> {
+            try {
+                sc.scan(new NetScanner.Callback() {
+                    @Override public void onProgress(final String text) {
+                        ui.post(() -> { if (scanner == sc) scanButton.setText(text); });
                     }
-                }
-                final boolean hit = open;
-                if (hit) found.incrementAndGet();
-                final boolean done = left.decrementAndGet() == 0;
-                ui.post(() -> {
-                    if (pool != scanPool) return;
-                    if (hit) addFound(ip);
-                    if (done) {
-                        scanButton.setText("Procurar a TV na rede");
-                        scanButton.setEnabled(true);
-                        if (found.get() == 0) {
-                            connectStatus.setText("Nenhuma TV com ADB ligado nesta rede. Confira o passo 1 e se a box está no mesmo Wi-Fi.");
-                            connectStatus.setTextColor(Ui.WARN);
-                        }
+
+                    @Override public void onDone(final List<NetScanner.Device> devices) {
+                        ui.post(() -> { if (scanner == sc) showScanResults(devices); });
                     }
                 });
-            });
-        }
-        pool.shutdown();
+            } finally {
+                if (lock != null && lock.isHeld()) lock.release();
+            }
+        }).start();
     }
 
-    private void addFound(final String ip) {
-        TextView b = Ui.button(this, "TV encontrada: " + ip + "  →  conectar", Ui.CARD_HI);
-        b.setTextColor(Ui.OK);
-        b.setOnClickListener(v -> {
-            ipField.setText(ip);
-            tv.connect(ip);
-        });
-        foundList.addView(b, Ui.matchWrap(this, 8));
+    private WifiManager.MulticastLock multicastLock() {
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm == null) return null;
+            WifiManager.MulticastLock l = wm.createMulticastLock("controle-mxq-ssdp");
+            l.setReferenceCounted(false);
+            l.acquire();
+            return l;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String gatewayIp() {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) return "";
+        for (Network n : cm.getAllNetworks()) {
+            LinkProperties lp = cm.getLinkProperties(n);
+            if (lp == null) continue;
+            for (RouteInfo r : lp.getRoutes()) {
+                if (r.isDefaultRoute() && r.getGateway() instanceof Inet4Address) {
+                    return r.getGateway().getHostAddress();
+                }
+            }
+        }
+        return "";
+    }
+
+    private void showScanResults(List<NetScanner.Device> devices) {
+        scanButton.setText("Procurar de novo");
+        scanButton.setEnabled(true);
+        foundList.removeAllViews();
+        boolean anyAdb = false, anyBox = false;
+        int shown = 0;
+        for (NetScanner.Device d : devices) {
+            if (d.adbOpen) anyAdb = true;
+            if (d.score >= 3) anyBox = true;
+            if (shown++ < 15) foundList.addView(deviceCard(d), Ui.matchWrap(this, 8));
+        }
+        TextView summary = Ui.label(this, "", 13, Ui.MUTED, false);
+        summary.setLineSpacing(0, 1.2f);
+        if (devices.isEmpty()) {
+            summary.setText("Nenhum aparelho respondeu. O celular está no Wi-Fi certo? A TV box está ligada e conectada?");
+        } else {
+            summary.setText(devices.size() + " aparelhos no Wi-Fi" + (devices.size() > 15 ? " (mostrando os 15 mais prováveis)" : "") + ".");
+        }
+        foundList.addView(summary, 0, Ui.matchWrap(this, 6));
+        if (anyAdb) {
+            connectStatus.setText("Achei TV com controle pela rede aberto. Toque em Conectar.");
+            connectStatus.setTextColor(Ui.OK);
+        } else {
+            connectStatus.setText(anyBox
+                    ? "Achei a TV box, mas o controle pela rede (ADB) dela está desligado. Veja \"Estou sem o controle remoto\" abaixo."
+                    : "Nenhum aparelho com controle pela rede aberto. Veja \"Estou sem o controle remoto\" abaixo.");
+            connectStatus.setTextColor(Ui.WARN);
+            Ui.setVisible(noRemoteBody, true);
+        }
+    }
+
+    private View deviceCard(final NetScanner.Device d) {
+        LinearLayout c = Ui.column(this);
+        c.setBackground(Ui.shape(Ui.CARD_HI, dp(14)));
+        c.setPadding(dp(14), dp(12), dp(14), dp(12));
+
+        String badge = "";
+        int badgeColor = Ui.MUTED;
+        if (d.matchesLabelMac()) { badge = "★ SUA MXQ PRO (MAC da etiqueta)"; badgeColor = Ui.OK; }
+        else if (d.isGateway) { badge = "Roteador"; }
+        else if (d.score >= 8) { badge = "Muito provável que seja a TV box"; badgeColor = Ui.OK; }
+        else if (d.score >= 3) { badge = "Pode ser a TV box"; badgeColor = Ui.WARN; }
+        if (!badge.isEmpty()) c.addView(Ui.label(this, badge, 12, badgeColor, true));
+
+        c.addView(Ui.label(this, d.title(), 16, Ui.TEXT, true));
+        TextView info = Ui.label(this, d.describe(), 12, Ui.MUTED, false);
+        info.setLineSpacing(0, 1.15f);
+        c.addView(info);
+
+        if (!d.isGateway) {
+            TextView state = Ui.label(this, d.adbOpen
+                    ? "Controle pela rede ABERTO — dá para controlar."
+                    : "Controle pela rede fechado (ADB desligado nesta box).", 12, d.adbOpen ? Ui.OK : Ui.DANGER, true);
+            c.addView(state, Ui.matchWrap(this, 6));
+            TextView b = Ui.button(this, d.adbOpen ? "Conectar" : "Tentar conectar mesmo assim",
+                    d.adbOpen ? Ui.ACCENT : Ui.CARD);
+            b.setMinHeight(dp(44));
+            b.setOnClickListener(v -> {
+                ipField.setText(d.ip);
+                tv.connect(d.ip);
+            });
+            c.addView(b, Ui.matchWrap(this, 8));
+        }
+        return c;
+    }
+
+    private View buildNoRemoteHelp(LinearLayout parent) {
+        LinearLayout c = Ui.column(this);
+        c.setBackground(Ui.shape(Ui.CARD, dp(18)));
+        c.setPadding(dp(16), dp(14), dp(16), dp(16));
+        TextView head = Ui.label(this, "Estou sem o controle remoto  ▾", 16, Ui.TEXT, true);
+        c.addView(head);
+        noRemoteBody = Ui.label(this,
+                "Pelo Wi-Fi, o celular só consegue comandar a box se o \"controle pela rede\" (ADB) dela estiver aberto. "
+                        + "Muitas MXQ já vêm assim de fábrica: se a busca mostrar \"ABERTO\", é só conectar.\n\n"
+                        + "Se aparecer fechado, você precisa ligar a opção uma única vez, sem o controle:\n\n"
+                        + "1. Ligue um MOUSE USB comum (ou teclado USB) na porta USB da box. Aparece uma setinha na tela e você clica como num PC. "
+                        + "No teclado: setas para andar, Enter para OK, Esc para voltar.\n"
+                        + "2. Configurações → Sobre → clique 7 vezes em \"Número da versão\".\n"
+                        + "3. Volte → Opções do desenvolvedor → ative \"Depuração USB\" / \"ADB\".\n"
+                        + "4. Toque em \"Procurar de novo\" aqui no app → Conectar → na TV, clique com o mouse em \"Sempre permitir\" e OK.\n\n"
+                        + "A box não aparece na busca? Ela pode não estar no seu Wi-Fi ainda. Ligue um cabo de rede do roteador na box: "
+                        + "ela entra na rede sozinha, sem precisar configurar nada.\n\n"
+                        + "Sem mouse em casa? Um mouse USB simples custa pouco, e serve também um teclado USB de computador. "
+                        + "Também dá para comprar um controle de reposição \"MXQ PRO\" — eles são todos iguais.",
+                14, Ui.TEXT, false);
+        noRemoteBody.setLineSpacing(0, 1.25f);
+        Ui.setVisible(noRemoteBody, false);
+        c.addView(noRemoteBody, Ui.matchWrap(this, 10));
+        c.setOnClickListener(v -> Ui.setVisible(noRemoteBody, noRemoteBody.getVisibility() != View.VISIBLE));
+        parent.addView(c, Ui.matchWrap(this, 18));
+        return c;
     }
 
     // ================================================================ tela do controle

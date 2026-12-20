@@ -13,7 +13,17 @@ App Android que transforma o celular num controle remoto completo para a TV box 
 | **Apps** | Lista os apps instalados na box e abre o que você tocar. |
 | **Teclado** | O que você digita no celular aparece na TV na hora (buscas, senha do Wi-Fi, logins). Também cola texto do celular na TV. |
 
-Além disso, o app **procura a TV na rede sozinho** e **lembra o último IP**. Se a conexão cair, ele reconecta.
+Além disso, o app **procura a TV no Wi-Fi sozinho**. A busca lista todos os aparelhos da rede e destaca a TV box por:
+portas abertas (ADB, Cast, DLNA), nome e fabricante via SSDP/UPnP, nome na rede e MAC
+(o MAC da etiqueta da sua MXQ é `A8:22:04:BF:F9:B8`; a leitura do MAC só funciona em celulares com Android 9 ou anterior).
+Ela também diz se o controle pela rede da box está **aberto** ou **fechado**.
+O app lembra o último IP e, se a conexão cair, reconecta.
+
+## Sem o controle remoto original
+
+Pelo Wi-Fi, o celular só comanda a box se o ADB dela estiver aberto. Muitas MXQ já vêm assim de fábrica.
+Se a busca mostrar "fechado", ligue um **mouse ou teclado USB** na box (uma vez só) para ativar a Depuração USB.
+Se a box não aparecer na busca, ela ainda não está na sua rede: ligue um **cabo de rede** do roteador nela.
 
 ## Como funciona
 
