@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,3 +31,12 @@ jobs:
         with:
           name: ControleMXQ-apk
           path: ControleMXQ.apk
+
+      - name: Publicar APK no branch controle-mxq-apk
+        run: |
+          mkdir /tmp/apk && cp ControleMXQ.apk /tmp/apk/ && cd /tmp/apk
+          git init -q -b controle-mxq-apk
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add ControleMXQ.apk && git commit -qm "APK gerado de ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" controle-mxq-apk
